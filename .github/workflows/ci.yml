@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync --all-packages
+
+      - name: Lint
+        run: |
+          uv run ruff check packages apps tests
+          uv run ruff format --check packages apps tests
+          bash scripts/check-innerhtml.sh
+
+      - name: Typecheck
+        run: uv run mypy packages apps
+
+      - name: Unit + contract
+        run: |
+          uv run pytest -m unit -q
+          uv run pytest -m contract -q
+
+      - name: Fixture repo is red on the sealed tests (D-0.8 precondition)
+        run: |
+          cd tests/fixtures/sample_repo
+          ../../../../.venv/bin/python -m pytest tests/unit -q
+          if ../../../../.venv/bin/python -m pytest tests/acceptance -q; then
+            echo "FAIL: sealed acceptance tests pass on the buggy base commit — fixture bug is missing"
+            exit 1
+          else
+            echo "PASS: sealed acceptance tests correctly fail on the buggy base"
+          fi
+
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build sandbox image
+        run: make sandbox-build
+      - name: Prove network is blocked (DS-04)
+        run: |
+          docker run --rm --network none studio/dev-exec:dev -lc \
+            'if curl -sS --max-time 3 https://example.com >/dev/null 2>&1; then echo "FAIL: network reachable"; exit 1; else echo "PASS: network blocked"; fi'

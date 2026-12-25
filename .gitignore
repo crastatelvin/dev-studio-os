@@ -1,0 +1,33 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+*.egg-info/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# node
+node_modules/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# studio runtime artifacts
+.worktrees/
+.blobs/
+*.db
+*.db-wal
+*.db-shm
+.blood/
+
+# os
+.DS_Store

@@ -1,0 +1,64 @@
+[project]
+name = "dev-studio-os"
+version = "0.0.1"
+description = "Autonomous software engineering studio: 5 AI employees, sealed tests, isolated worktrees."
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv.workspace]
+members = [
+  "packages/core",
+  "packages/db",
+  "packages/repo_index",
+  "packages/workspace",
+  "packages/integrity",
+  "packages/employees",
+  "packages/routing",
+  "packages/orchestrator",
+  "packages/evals",
+  "apps/api",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# The fixture target repo is an independent git repo with its own style;
+# formatting it would pollute fixture diffs and break worktree tests.
+exclude = ["tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests/unit", "tests/contract", "tests/tamper_redteam", "tests/e2e"]
+# The fixture repo is a separate project with its own pyproject; never collect it here.
+norecursedirs = ["tests/fixtures", ".venv", "node_modules"]
+markers = [
+  "unit: fast isolated unit tests",
+  "contract: API/schema contract tests",
+  "sandbox: requires docker daemon",
+  "tamper: adversarial tamper red-team",
+  "e2e: end-to-end pipeline",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.25",
+  "pyyaml>=6.0",
+  "ruff>=0.9",
+  "mypy>=1.14",
+]

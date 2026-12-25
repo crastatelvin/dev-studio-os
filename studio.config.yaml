@@ -1,0 +1,80 @@
+# Dev Studio OS — studio configuration
+# Invariants DS-01..DS-10 are validated at startup by packages/core (D-1.1).
+version: 1
+
+lanes:
+  L0:
+    label: "Advise only"
+    globs: ["infra/prod/**", "terraform/**", "billing/**"]
+    autonomy: "spec-and-audit-only"
+    human: "every-step"
+  L1:
+    label: "Spec + Draft PR"
+    globs: ["src/**", "apps/**", "packages/**"]
+    autonomy: "full-pipeline-draft-pr"
+    human: "approve-spec-and-merge"
+  L2:
+    label: "Auto-draft batch"
+    globs: ["tests/unit/**", "scripts/dev/**"]
+    autonomy: "autonomous-within-wip-and-budget"
+    human: "batch-review"
+  L3:
+    label: "Fast-track low risk"
+    globs: ["docs/**/*.md", "CHANGELOG.md"]
+    autonomy: "full-pipeline-optional-automerge"
+    human: "daily-digest"
+  trust_promotion:
+    min_clean_prs: 50
+    max_reverts: 0
+    max_tampers: 0
+    mode: suggest           # never auto-promote; DS-01 keeps human in control
+
+studio:
+  wip_review_cap: 5
+  halt_budget_ms: 250
+  ws_coalesce_ms: 16
+
+appetite_defaults:
+  max_cost_usd: 2.50
+  max_attempts: 3
+  max_diff_lines: 500
+  max_wall_minutes: 60
+
+sealed_globs:
+  - "tests/acceptance/**"
+  - "tests/golden/**"
+  - ".github/**"
+  - "studio.config.yaml"
+  - "AGENTS.md"
+
+models:
+  architect:
+    alias: "architect-strong"
+    family: "anthropic"
+    temperature: 0.20
+  builder:
+    alias: "builder-fast"
+    family: "openai"
+    temperature: 0.20
+  qa:
+    alias: "qa-fast"
+    family: "openai"
+    temperature: 0.20
+  reviewer:
+    alias: "reviewer-strong"
+    family: "anthropic"
+    temperature: 0.10
+  scribe:
+    alias: "scribe-fast"
+    family: "openai"
+    temperature: 0.20
+
+checks:
+  order: ["lint", "typecheck", "unit", "sealed_tests", "tamper_scan", "sast", "secrets"]
+  timeout_s: 900
+
+sandbox:
+  driver: "docker"
+  network: "none"
+  image: "studio/dev-exec:dev"
+  sealed_mount_readonly: true

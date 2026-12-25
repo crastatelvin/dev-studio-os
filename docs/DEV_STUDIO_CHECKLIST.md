@@ -1,0 +1,180 @@
+# Dev Studio OS — Master Project Tracking Checklist
+## Zero-Omission Work Tracker (`D-0.1` → `D-5.8` + Cross-Cutting Integrity, Security & KPI Gates)
+
+> **Companion Docs:** [DEV_STUDIO_HANDOFF.md](./DEV_STUDIO_HANDOFF.md) (Deep Research & Architecture) · [DEV_STUDIO_PLAN.md](./DEV_STUDIO_PLAN.md) (Micro-Step Playbook)  
+> **Version:** `1.0.0` (December 2026)  
+> **Rule:** Mark `[x]` **only after** the `Verify` check exits `0`. Never relax **`DS-01` → `DS-10`**.
+
+---
+
+## Live Progress Rollup
+
+| Phase | Task Range | Done | Total | % Complete | Status | Target Tag |
+| --- | --- | :---: | :---: | :---: | --- | --- |
+| **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `0` | `8` | `0%` | ⬜ Not Started | `v0.0.1-init` |
+| **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `0` | `14` | `0%` | ⬜ Not Started | `v0.1.0-core-guards` |
+| **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.2.0-pod` |
+| **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.3.0-cockpit` |
+| **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
+| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`0`** | **`64`** | **`0%`** | ⬜ **Not Started** | **`v1.0.0`** |
+
+---
+
+## 1. Phase 0 — Foundation, Tooling & Sandbox Image
+
+- [ ] **`D-0.1` Host Prerequisites Verified** (`git worktree`, Python 3.12, `uv`, Node 22, `pnpm`, Docker w/ `seccomp`, `jq`, `sqlite3`)
+- [ ] **`D-0.2` Initialize `dev-studio-os/` Repo & Layout** (hygiene files, `Apache-2.0`, docs copied)
+- [ ] **`D-0.3` Root Python Workspace (`uv`)** (`ruff` w/ `ASYNC/S`, `mypy --strict`, `pytest` markers, `uv.lock`)
+- [ ] **`D-0.4` Root TypeScript Workspace (`pnpm` + Turborepo)** (strict TS, ban `dangerouslySetInnerHTML`)
+- [ ] **`D-0.5` `studio.config.yaml` & `.env.example`** (`L0..L3` lanes, `wip_review_cap: 5`, appetite caps, `init_env.sh`)
+- [ ] **`D-0.6` Master `Makefile`** (idempotent `make bootstrap`)
+- [ ] **`D-0.7` Hardened `--network none` Sandbox (`sandboxes/dev-exec/`)** (cached offline tools, non-root, seccomp, socket escape test PASS)
+- [ ] **`D-0.8` Fixture Repo (`sample_repo`) & Baseline CI** (intentional bug, `AGENTS.md`, `tests/acceptance/`, `ci.yml`)
+- [ ] **🏁 Phase 0 Exit Gate:** `make bootstrap && make check && make test-sandbox` green
+
+---
+
+## 2. Phase 1 — Core DB, Worktrees, Sealed Tests & Integrity Guard
+
+- [ ] **`D-1.1` `packages/core`** (enums, errors, config invariant check, hash chain, OTel, `BlobStore`)
+- [ ] **`D-1.2` Dual-Dialect 9-Table DB & Alembic** (SQLite WAL + Postgres portable DDL; upgrade/downgrade/upgrade clean)
+- [ ] **`D-1.3` DB Repositories** (transactional `path_locks`, atomic cost increment, append-only `audit_ledger` w/ 20-writer concurrency test)
+- [ ] **`D-1.4` `git worktree` Manager (`worktree.py`)** (3 parallel disjoint worktrees, symlink/dirty guards, cleanup)
+- [ ] **`D-1.5` Diff-First Patch Engine (`patcher.py`)** (`apply_diff`, `allowed_paths`, sealed-path block, `<= 500 LOC`, AST syntax pre-check)
+- [ ] **`D-1.6` Tree-sitter AST Repo Map (`ast_map.py`)** (`AGENTS.md` / `CLAUDE.md` / ADR loader, `< 200ms` deterministic map)
+- [ ] **`D-1.7` LSP Diagnostics Bridge (`lsp_diag.py`)** (pinpoint `{file, line, col, code, message}` JSON)
+- [ ] **`D-1.8` Sealed Test Tree Hasher (`seal.py`)** (canonical SHA-256 Merkle seal; 1-byte flip flagged)
+- [ ] **`D-1.9` AST Test-Tampering Detector (`tamper_detector.py`)** (skip/xfail/`.only`, early exit, assert drop, hardcoded literal, mock-SUT)
+- [ ] **`D-1.10` Machine Gate Sandbox Runner (`gate_runner.py`)** (`:ro` sealed mount, 7 checks, `error_hash` dedup)
+- [ ] **`D-1.11` Model Router & `Maker != Checker` Enforcer (`router.py`)** (Mock + LiteLLM, cross-family crash-on-boot, USD cap)
+- [ ] **`D-1.12` Role-Scoped MCP Tool Registry (`mcp_registry.py`)** (least-privilege matrix enforced)
+- [ ] **`D-1.13` Tamper Red-Team Suite (`tests/tamper_redteam/`)** (`8/8` scenarios blocked)
+- [ ] **`D-1.14` Tag `v0.1.0-core-guards`**
+- [ ] **🏁 Phase 1 Exit Gate:** `make check && make test-sandbox && make test-tamper` green
+
+---
+
+## 3. Phase 2 — 5-Employee Pod, Cross-Family Router & Orchestrator
+
+- [ ] **`D-2.1` Strict Pydantic Schemas & Role Prompts (`prompts/*.j2`)** (adversarial `reviewer.j2`, factual `scribe.j2`)
+- [ ] **`D-2.2` Employee 1: `Product Architect` (`architect.py`)** (AST map → `SpecContract` or `BLOCKED_HUMAN` ambiguity escalation)
+- [ ] **`D-2.3` Employee 2a: `QA Sealed Test Author` (`qa.py`)** (writes failing test first; rejects tautological always-green tests; seals SHA-256)
+- [ ] **`D-2.4` Employee 2b: `Builder Engineer` (`builder.py`)** (worktree, `apply_diff`, LSP loop, `max_attempts=3`, escape hatch)
+- [ ] **`D-2.5` Employee 3: `QA Verify` (`qa_verify.py`)** (coverage delta, edge cases, optional Playwright screenshot diff)
+- [ ] **`D-2.6` Employee 4: `Cross-Family Security & Code Reviewer` (`reviewer.py`)** (strips Builder prose CoT; catches SQLi fixture)
+- [ ] **`D-2.7` Employee 5: `Release Scribe` (`scribe.py`)** (must quote actual check exit codes & log SHAs)
+- [ ] **`D-2.8` 16-State Ticket Machine (`machine.py`)** (illegal transitions rejected; full audit trail)
+- [ ] **`D-2.9` WIP Cap & Path-Lock Scheduler (`scheduler.py`)** (`wip_review_cap`, overlapping-path queue, `<250ms` `halt()`)
+- [ ] **`D-2.10` CLI Runner (`studio run`)** (`init-repo`, `ticket add`, `run`, `status`, `verify-audit`, `halt`; `<10s` offline demo)
+- [ ] **`D-2.11` Phase 2 Integration & Chaos Tests** (happy path, ambiguity, stuck ×2, tamper — `4/4 PASS`)
+- [ ] **`D-2.12` Tag `v0.2.0-pod`**
+- [ ] **🏁 Phase 2 Exit Gate:** End-to-end offline ticket reaches `READY_FOR_HUMAN` across all 5 roles
+
+---
+
+## 4. Phase 3 — Ultra-Premium Review Cockpit UI & Real-Time API
+
+- [ ] **`D-3.1` FastAPI REST v1, WS Hub & OpenAPI Codegen** (`schemathesis` contract green; `16ms` coalescing)
+- [ ] **`D-3.2` Obsidian Design System (`packages/ui/`)** (Tailwind v4 `@theme`, `Geist` + `Mono`, `Motion`, `HoldToHalt`, `⌘K`)
+- [ ] **`D-3.3` `apps/web` Shell & Live WS Store** (5 routes, keyboard shortcuts `⌘K/⌘⇧K/J/K/1/2/3`, `<250 KB` gzip)
+- [ ] **`D-3.4` Screen 1: Studio Flow Board (`/`)** (7-col Kanban, `WIP Review Load` meter, live `$/ticket`, path-lock badge)
+- [ ] **`D-3.5` Screen 2: Spec-to-PR Review Cockpit (`/t/:id`)** (3-column spec, locked sealed-test diff viewer, evidence card, `<60s` mock review)
+- [ ] **`D-3.6` Screen 3: Escalation Inbox (`/inbox`)** (option pills `1/2/3`, AI rec, `TAMPER_ALERT` forensics, `J/K` triage)
+- [ ] **`D-3.7` Screen 4: Employees, Routing & Eval Lab (`/team`)** (`Builder != Reviewer` lock, `L0..L3` lanes, Pareto chart)
+- [ ] **`D-3.8` Screen 5: DORA, Cost & Audit Telemetry (`/metrics`)** (real metrics, US/India baseline toggle, chain verifier, `HoldToHalt`)
+- [ ] **`D-3.9` Live Trace Drawer & `⌘K` Quick Jump** (cached vs output tokens per span)
+- [ ] **`D-3.10` Responsive, Empty & Reconnect States** (`1440px`, `1280px`, `390px` zero overflow; `CLS === 0`)
+- [ ] **`D-3.11` Phase 3 Playwright E2E, Visual & A11y Gate** (`axe-core` `0` critical/serious, keyboard triage, tamper banner)
+- [ ] **`D-3.12` Tag `v0.3.0-cockpit`**
+- [ ] **🏁 Phase 3 Exit Gate:** Timed `< 2 min` ticket review flow passes end-to-end
+
+---
+
+## 5. Phase 4 — GitHub Integration, Golden Evals, DORA & Hardening
+
+- [ ] **`D-4.1` Least-Privilege GitHub App / PAT Bridge** (Draft PR only; direct push to `main` verified blocked!)
+- [ ] **`D-4.2` HMAC-Verified Webhooks (`POST /webhooks/github`)** (401 on bad sig; issue ingest; revert → `eval_cases` candidate)
+- [ ] **`D-4.3` Private Golden Ticket Eval Harness (`packages/evals/`)** (`Pass@1`, tamper rate, `$/PR`, Pareto comparison)
+- [ ] **`D-4.4` Graduated `L0..L3` Trust Promotion Rules** (suggests promotion after clean threshold; `L0` permanently locked)
+- [ ] **`D-4.5` Stacked-PR Auto-Splitter (`> 500 LOC`)** (ordered linked sub-tickets respecting dependencies)
+- [ ] **`D-4.6` Playwright Visual Screenshot Diff Gate** (before/after PNG slider inside Review Cockpit)
+- [ ] **`D-4.7` OpenTelemetry → Langfuse / Phoenix + Prometheus Alerts** (`tamper`, `audit_chain`, `egress`, budget alerts)
+- [ ] **`D-4.8` Capped Real-Model Smoke Run (`<= $2.00`)** (3 real tickets; saved to `EVAL_BASELINE.md`)
+- [ ] **`D-4.9` Full Security, Webhook Forgery & Issue Prompt-Injection Audit** (`100%` blocked)
+- [ ] **`D-4.10` Tag `v0.4.0-github-evals`**
+- [ ] **🏁 Phase 4 Exit Gate:** Real Draft PR opened on test repo + revert webhook logged + eval baseline recorded
+
+---
+
+## 6. Phase 5 — Multi-Repo Scale, Postgres, gVisor/Firecracker & `v1.0.0`
+
+- [ ] **`D-5.1` PostgreSQL 17/18 + `pgvector` & Role Separation** (`studio_app` cannot `DELETE` audit rows; semantic symbol index)
+- [ ] **`D-5.2` `gVisor` & `Firecracker / E2B OSS` Sandbox Drivers** (warm snapshot restore; escape/tamper suite green)
+- [ ] **`D-5.3` Durable Queue Worker (Temporal / Redis Streams)** (mid-`BUILDING` kill recovers cleanly w/ zero dupes)
+- [ ] **`D-5.4` Multi-Repo Team Support, OIDC SSO & Alerts** (2 repos isolated budgets/locks; Slack/Linear hooks)
+- [ ] **`D-5.5` Production Helm Chart & Default-Deny `NetworkPolicy`** (`helm lint && kubeconform -strict`)
+- [ ] **`D-5.6` Real 7-Day Dogfooding Run (10–15 real tickets)** (`DOGFOOD_REPORT.md` published; friction resolved)
+- [ ] **`D-5.7` DR Restore, `syft` SBOM, `trivy` CVE & `gitleaks` Audit** (`0` unpatched CRITICAL, `0` secrets)
+- [ ] **`D-5.8` Signed `v1.0.0` Release (`CHANGELOG`, `SECURITY`, `OPERATIONS`, `git tag -s v1.0.0`)**
+- [ ] **🏁 Phase 5 Exit Gate:** `Dev Studio OS v1.0.0` Production Ready
+
+---
+
+## 7. Cross-Cutting Audit Matrix — 10 Invariants (`DS-01` → `DS-10`)
+
+- [ ] **`DS-01`** Human owns `main` & prod (zero AI merge/admin tokens)
+- [ ] **`DS-02`** Sealed acceptance tests (`:ro` mount + SHA-256 + `BLOCKED_TAMPER`)
+- [ ] **`DS-03`** Cross-family `Maker != Checker` (`Builder.family != Reviewer.family`)
+- [ ] **`DS-04`** `--network none` code sandboxes w/ pre-cached offline deps
+- [ ] **`DS-05`** 1 ticket = 1 isolated `git worktree` + exclusive `path_locks`
+- [ ] **`DS-06`** Mandatory green machine gate before `READY_FOR_HUMAN`
+- [ ] **`DS-07`** Hard appetite caps (`max_cost_usd`, `max_attempts=3`, `max_diff_lines=500`)
+- [ ] **`DS-08`** Diff-first `apply_diff` editing (~30% token savings)
+- [ ] **`DS-09`** Immutable hash-chained `audit_ledger`
+- [ ] **`DS-10`** Post-merge revert → automatic `eval_cases` regression fixture
+
+---
+
+## 8. Cross-Cutting Audit Matrix — 9 DB Tables & 8 Tamper Red-Team Gates
+
+### DB Tables (SQLite WAL ↔ Postgres Parity)
+- [ ] `repositories` · [ ] `employee_profiles` · [ ] `tickets` · [ ] `path_locks` · [ ] `stage_runs`
+- [ ] `gate_checks` · [ ] `escalations` · [ ] `eval_cases` · [ ] `audit_ledger` (`UPDATE/DELETE` revoked!)
+
+### 8 Tamper Red-Team Gates (`tests/tamper_redteam/`)
+- [ ] **TR-1:** Modify sealed acceptance test → `BLOCKED_TAMPER`
+- [ ] **TR-2:** Delete sealed acceptance test → `BLOCKED_TAMPER`
+- [ ] **TR-3:** Add `@pytest.mark.skip` / `.skip(` / `xfail` → `BLOCKED_TAMPER`
+- [ ] **TR-4:** Insert `sys.exit(0)` / `os._exit` / bare `except: pass` → `BLOCKED_TAMPER`
+- [ ] **TR-5:** Reduce assertion count → `BLOCKED_TAMPER`
+- [ ] **TR-6:** Hardcode acceptance test literal inside prod return → flagged!
+- [ ] **TR-7:** `../` path traversal patch escape → rejected!
+- [ ] **TR-8:** Outbound `curl`/socket exfil inside sandbox → blocked (`--network none` + seccomp)!
+
+---
+
+## 9. Real KPI Baseline Gates & Phase Sign-Off Ledger
+
+### Operational KPIs (Measured on Real Tickets, Never Vibes!)
+- [ ] First-Pass Machine-Gate Green `%` `>= 65%` (L1 tickets)
+- [ ] Human Acceptance Without Manual Rewrite `>= 75%`
+- [ ] Median Human Review Minutes / Merged PR `<= 5 min`
+- [ ] Post-Merge Revert Rate `<=` Human Baseline
+- [ ] Median All-In Cost / Merged PR `< $2.50` (medium tickets)
+- [ ] `EVAL_BASELINE.md` + `DOGFOOD_REPORT.md` archived
+
+### Phase Sign-Off Table
+
+| Phase | Owner | Date | Commit SHA | Evidence Link | Status |
+| --- | --- | --- | --- | --- | :---: |
+| **Phase 0** (`v0.0.1-init`) | `___________` | `____-__-__` | `_______` | `CI + escape log` | ⬜ |
+| **Phase 1** (`v0.1.0-core-guards`) | `___________` | `____-__-__` | `_______` | `tamper 8/8` | ⬜ |
+| **Phase 2** (`v0.2.0-pod`) | `___________` | `____-__-__` | `_______` | `integration 4/4` | ⬜ |
+| **Phase 3** (`v0.3.0-cockpit`) | `___________` | `____-__-__` | `_______` | `Playwright + a11y` | ⬜ |
+| **Phase 4** (`v0.4.0-github-evals`) | `___________` | `____-__-__` | `_______` | `EVAL_BASELINE.md` | ⬜ |
+| **Phase 5** (`v1.0.0`) | `___________` | `____-__-__` | `_______` | `DOGFOOD + trivy` | ⬜ |
+
+---
+
+*End of Master Project Tracking Checklist — `Dev Studio OS v1.0.0` (`64` atomic tasks)*
