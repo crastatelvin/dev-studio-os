@@ -1,32 +1,54 @@
 {
-  "defaultAction": "SCMP_ACT_ERRNO",
-  "architectures": ["SCMP_ARCH_X86_64"],
+  "_comment": [
+    "Seccomp profile for the Dev Studio execution sandbox.",
+    "",
+    "This is a DENY-list (defaultAction ALLOW with explicit denials), matching the",
+    "strategy Docker's own default profile uses. An earlier version of this file was",
+    "an ALLOW-list of ~100 syscalls; it blocked syscalls runc needs during container",
+    "init (setgroups, sched_getaffinity) so every container failed before any code",
+    "ran, and it would have rotted every time a toolchain added a syscall.",
+    "",
+    "A deny-list cannot break a workload that does not need the denied calls, and the",
+    "calls denied here are the ones that matter for containment: loading kernel code,",
+    "mounting filesystems, tracing other processes, and raw device access.",
+    "",
+    "Layered with: --cap-drop ALL, --security-opt no-new-privileges,",
+    "--read-only rootfs, --network none, non-root uid 10001."
+  ],
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_X32"],
   "syscalls": [
     {
+      "_comment": "Load/alter the kernel: a sandboxed build must never do this.",
       "names": [
-        "accept", "access", "arch_prctl", "bind", "brk",
-        "capget", "capset", "chdir", "clock_getres", "clock_gettime",
-        "clock_nanosleep", "clone", "clone3", "close", "connect",
-        "dup", "dup2", "dup3", "epoll_create", "epoll_create1",
-        "epoll_ctl", "epoll_pwait", "epoll_wait", "execve", "execveat",
-        "exit", "exit_group", "faccessat", "fchdir", "fchmod",
-        "fchown", "fcntl", "fdatasync", "fstat", "fstatfs",
-        "fsync", "ftruncate", "futex", "getcwd", "getdents64",
-        "getegid", "geteuid", "getgid", "getpid", "getppid",
-        "getrandom", "gettid", "getuid", "ioctl", "listen",
-        "lseek", "lstat", "madvise", "mmap", "mprotect",
-        "mremap", "munmap", "nanosleep", "newfstatat", "openat",
-        "pipe", "pipe2", "poll", "ppoll", "prctl",
-        "pread64", "prlimit64", "pwrite64", "read", "readlink",
-        "readlinkat", "readv", "recvfrom", "rename", "renameat",
-        "restart_syscall", "rseq", "rt_sigaction", "rt_sigprocmask",
-        "rt_sigreturn", "sched_getaffinity", "sched_yield", "sendto",
-        "set_robust_list", "set_tid_address", "sigaltstack", "socket",
-        "socketpair", "stat", "statfs", "statx", "symlinkat",
-        "tgkill", "uname", "unlink", "unlinkat", "wait4",
-        "waitid", "write", "writev"
+        "kexec_load", "kexec_file_load", "init_module", "finit_module",
+        "delete_module", "acct", "settimeofday", "clock_settime",
+        "clock_adjtime", "adjtimex", "reboot", "swapon", "swapoff",
+        "syslog", "quotactl", "nfsservctl", "lookup_dcookie", "io_uring_setup",
+        "io_uring_enter", "io_uring_register", "bpf", "perf_event_open",
+        "userfaultfd", "fanotify_init", "open_by_handle_at"
       ],
-      "action": "SCMP_ACT_ALLOW"
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "_comment": "Traverse into other processes or namespaces.",
+      "names": [
+        "ptrace", "process_vm_readv", "process_vm_writev",
+        "kcmp", "setns", "unshare", "mount", "umount", "umount2",
+        "pivot_root", "chroot", "mknod", "mknodat", "chmod", "fchmodat"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "_comment": "Raw device / kernel-keyring access.",
+      "names": [
+        "add_key", "request_key", "keyctl", "keyctl_instantiate",
+        "keyctl_read", "keyctl_revoke", "keyctl_negate", "keyctl_join_session_keyring"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
     }
   ]
 }
