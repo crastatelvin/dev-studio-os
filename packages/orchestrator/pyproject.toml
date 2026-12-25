@@ -3,7 +3,7 @@ name = "studio-orchestrator"
 version = "0.0.1"
 description = "Dev Studio OS — orchestrator package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["studio-core", "studio-db", "studio-workspace", "studio-integrity", "studio-employees", "studio-routing", "studio-repo-index", "langgraph>=0.2.60"]
 
 [build-system]
 requires = ["hatchling"]

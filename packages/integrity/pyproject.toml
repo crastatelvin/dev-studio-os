@@ -3,7 +3,7 @@ name = "studio-integrity"
 version = "0.0.1"
 description = "Dev Studio OS — integrity package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["studio-core", "studio-db"]
 
 [build-system]
 requires = ["hatchling"]

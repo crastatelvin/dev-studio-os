@@ -3,7 +3,7 @@ name = "studio-core"
 version = "0.0.1"
 description = "Dev Studio OS — core package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["pydantic>=2.10", "pydantic-settings>=2.6", "pyyaml>=6.0"]
 
 [build-system]
 requires = ["hatchling"]

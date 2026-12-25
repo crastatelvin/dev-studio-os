@@ -3,7 +3,7 @@ name = "studio-db"
 version = "0.0.1"
 description = "Dev Studio OS — db package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["sqlalchemy[asyncio]>=2.0.36", "aiosqlite>=0.20", "asyncpg>=0.30", "alembic>=1.14", "studio-core"]
 
 [build-system]
 requires = ["hatchling"]

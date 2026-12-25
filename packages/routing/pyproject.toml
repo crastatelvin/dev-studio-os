@@ -3,7 +3,7 @@ name = "studio-routing"
 version = "0.0.1"
 description = "Dev Studio OS — routing package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["studio-core", "studio-db", "litellm>=1.60.0"]
 
 [build-system]
 requires = ["hatchling"]

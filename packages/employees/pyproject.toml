@@ -3,7 +3,7 @@ name = "studio-employees"
 version = "0.0.1"
 description = "Dev Studio OS — employees package"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["studio-core"]
 
 [build-system]
 requires = ["hatchling"]

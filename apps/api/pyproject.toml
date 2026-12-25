@@ -1,9 +1,18 @@
 [project]
 name = "studio-api"
 version = "0.0.1"
-description = "Dev Studio OS — FastAPI control plane + CLI"
+description = "Dev Studio OS — FastAPI control plane + CLI + MCP server"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "studio-core", "studio-db", "studio-workspace", "studio-integrity",
+  "studio-employees", "studio-routing", "studio-orchestrator",
+  "studio-repo-index", "studio-evals",
+  "fastapi>=0.115", "uvicorn[standard]>=0.34", "websockets>=14",
+  "typer>=0.15", "rich>=13.9", "httpx>=0.28",
+]
+
+[project.scripts]
+studio = "studio_api.cli:app"
 
 [build-system]
 requires = ["hatchling"]

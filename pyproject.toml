@@ -22,6 +22,18 @@ members = [
 [tool.uv]
 package = false
 
+[tool.uv.sources]
+studio-core = { workspace = true }
+studio-db = { workspace = true }
+studio-repo-index = { workspace = true }
+studio-workspace = { workspace = true }
+studio-integrity = { workspace = true }
+studio-employees = { workspace = true }
+studio-routing = { workspace = true }
+studio-orchestrator = { workspace = true }
+studio-evals = { workspace = true }
+studio-api = { workspace = true }
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
@@ -46,6 +58,7 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests/unit", "tests/contract", "tests/tamper_redteam", "tests/e2e"]
 # The fixture repo is a separate project with its own pyproject; never collect it here.
 norecursedirs = ["tests/fixtures", ".venv", "node_modules"]
+asyncio_mode = "auto"
 markers = [
   "unit: fast isolated unit tests",
   "contract: API/schema contract tests",

@@ -7,16 +7,43 @@ documents line by line. Each one is expensive to change later, so it is fixed be
 
 ---
 
-## D-01 — The state machine has **15** states, not 16
+## D-01 — The state machine has **16** states
 
-`DEV_STUDIO_PLAN.md` (`D-2.8`) and `DEV_STUDIO_CHECKLIST.md` both say "16-state". The
-`tickets.status` CHECK constraint in `DEV_STUDIO_HANDOFF.md` §8 enumerates exactly:
-
-`BACKLOG, SPECIFYING, AWAITING_SPEC_OK, TEST_AUTHORING, BUILDING, CHECKING, REVIEWING,
+`DEV_STUDIO_PLAN.md` (`D-2.8`) and `DEV_STUDIO_CHECKLIST.md` say "16-state", but the
+`tickets.status` CHECK constraint in `DEV_STUDIO_HANDOFF.md` §8 enumerates only 15
+(`BACKLOG, SPECIFYING, AWAITING_SPEC_OK, TEST_AUTHORING, BUILDING, CHECKING, REVIEWING,
 SCRIBING, READY_FOR_HUMAN, BLOCKED_HUMAN, BLOCKED_STUCK, BLOCKED_TAMPER, MERGED,
-REJECTED, EVAL_REGRESSION` — **15**.
+REJECTED, EVAL_REGRESSION`).
 
-**Decision:** 15 states. All docs and code say 15. No 16th state is invented.
+**Decision:** sixteen states, exactly:
+
+| # | State | Meaning |
+|---|---|---|
+| 1 | `INTAKE` | ticket accepted, not yet analysed |
+| 2 | `SPEC_DRAFTING` | Architect proposes behaviour + acceptance criteria |
+| 3 | `SPEC_REVIEW` | spec awaits the one human approval gate |
+| 4 | `SPEC_APPROVED` | spec frozen; behaviour is now contract |
+| 5 | `TEST_AUTHORING` | QA_Pre writes acceptance tests against the frozen spec |
+| 6 | `TESTS_SEALED` | tests hashed and frozen; Builder may now look |
+| 7 | `BUILDING` | Builder edits code in the worktree |
+| 8 | `CHECKING` | machine gate: lint, types, unit, **sealed acceptance**, secrets, SAST |
+| 9 | `REVIEWING` | cross-family reviewer reads the diff |
+| 10 | `HUMAN_REVIEW` | human sees diff + verdict + evidence |
+| 11 | `MERGING` | merge in flight; a failure returns to `HUMAN_REVIEW` |
+| 12 | `MERGED` | terminal success |
+| 13 | `BLOCKED_HUMAN` | needs the human (covers budget, ambiguity, blockers) |
+| 14 | `BLOCKED_TAMPER` | sealed tests changed; only a human may re-seal |
+| 15 | `REJECTED` | terminal; abandoned |
+| 16 | `REVERTED` | terminal; merged then reverted (DS-10) |
+
+Renames chosen so the state name states what is happening, not who is idle:
+`BACKLOG→INTAKE`, `SPECIFYING→SPEC_DRAFTING`, `AWAITING_SPEC_OK→SPEC_REVIEW`,
+`READY_FOR_HUMAN→HUMAN_REVIEW`, `SCRIBING→` folded into `MERGING`,
+`BLOCKED_STUCK→BLOCKED_HUMAN`. `EVAL_REGRESSION` is **not** a ticket state — it is a
+`BLOCKED_HUMAN` escalation with `kind='BLOCKER'`, because eval regressions happen at
+merge time to a *set* of tickets, not inside one ticket's lifecycle.
+
+`BUDGET` is not a state either (D-02).
 
 ## D-02 — Budget is an escalation, not a state
 

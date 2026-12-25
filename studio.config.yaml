@@ -1,33 +1,30 @@
 # Dev Studio OS — studio configuration
-# Invariants DS-01..DS-10 are validated at startup by packages/core (D-1.1).
+# Invariants DS-01..DS-10 are validated at startup (see studio_core.config.validate_invariants).
 version: 1
 
 lanes:
   L0:
-    label: "Advise only"
+    name: "L0 — advise only"
     globs: ["infra/prod/**", "terraform/**", "billing/**"]
     autonomy: "spec-and-audit-only"
-    human: "every-step"
   L1:
-    label: "Spec + Draft PR"
+    name: "L1 — spec + draft PR"
     globs: ["src/**", "apps/**", "packages/**"]
-    autonomy: "full-pipeline-draft-pr"
-    human: "approve-spec-and-merge"
+    autonomy: "full"
   L2:
-    label: "Auto-draft batch"
+    name: "L2 — auto-draft batch"
     globs: ["tests/unit/**", "scripts/dev/**"]
-    autonomy: "autonomous-within-wip-and-budget"
-    human: "batch-review"
+    autonomy: "full"
   L3:
-    label: "Fast-track low risk"
+    name: "L3 — fast-track low risk"
     globs: ["docs/**/*.md", "CHANGELOG.md"]
-    autonomy: "full-pipeline-optional-automerge"
-    human: "daily-digest"
-  trust_promotion:
-    min_clean_prs: 50
-    max_reverts: 0
-    max_tampers: 0
-    mode: suggest           # never auto-promote; DS-01 keeps human in control
+    autonomy: "full"
+
+trust_promotion:
+  min_clean_prs: 50
+  max_reverts: 0
+  max_tampers: 0
+  mode: suggest           # never auto-promote; DS-01 keeps the human in control
 
 studio:
   wip_review_cap: 5
@@ -46,35 +43,46 @@ sealed_globs:
   - ".github/**"
   - "studio.config.yaml"
   - "AGENTS.md"
+  - "sandboxes/dev-exec/seccomp-studio.json"
 
 models:
   architect:
-    alias: "architect-strong"
-    family: "anthropic"
+    model_id: "anthropic/claude-sonnet-4-5"
+    provider: "anthropic"
     temperature: 0.20
   builder:
-    alias: "builder-fast"
-    family: "openai"
+    model_id: "openai/gpt-5.1-codex"
+    provider: "openai"
     temperature: 0.20
   qa:
-    alias: "qa-fast"
-    family: "openai"
+    model_id: "openai/gpt-5.1"
+    provider: "openai"
     temperature: 0.20
   reviewer:
-    alias: "reviewer-strong"
-    family: "anthropic"
+    # DS-03: must be a different family from builder.
+    model_id: "anthropic/claude-opus-4-5"
+    provider: "anthropic"
     temperature: 0.10
   scribe:
-    alias: "scribe-fast"
-    family: "openai"
+    model_id: "openai/gpt-5.1-mini"
+    provider: "openai"
     temperature: 0.20
 
 checks:
-  order: ["lint", "typecheck", "unit", "sealed_tests", "tamper_scan", "sast", "secrets"]
+  order: ["lint", "typecheck", "unit", "acceptance", "secrets", "sast", "rubric"]
   timeout_s: 900
 
 sandbox:
   driver: "docker"
   network: "none"
   image: "studio/dev-exec:dev"
-  sealed_mount_readonly: true
+  seccomp_profile: "sandboxes/dev-exec/seccomp-studio.json"
+  memory_mb: 2048
+  cpus: 2.0
+  pids_limit: 512
+
+github:
+  poll_interval_s: 60
+  labels:
+    todo: "studio:todo"
+    building: "studio:building"
