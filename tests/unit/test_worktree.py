@@ -167,9 +167,7 @@ def test_branch_name_is_deterministic() -> None:
 
 
 @pytest.mark.unit
-def test_stash_into_captures_uncommitted_work(
-    manager: WorktreeManager, tmp_path: Path
-) -> None:
+def test_stash_into_captures_uncommitted_work(manager: WorktreeManager, tmp_path: Path) -> None:
     wt = manager.create("t1")
     (wt.path / "README.md").write_text("# repo\n\nwork in flight\n")
     target = tmp_path / "saved.patch"

@@ -23,16 +23,17 @@ def _docker_available() -> bool:
     if shutil.which("docker") is None:
         return False
     try:
-        return subprocess.run(
-            ["docker", "info"], capture_output=True, timeout=10, check=False
-        ).returncode == 0
+        return (
+            subprocess.run(
+                ["docker", "info"], capture_output=True, timeout=10, check=False
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.SubprocessError):
         return False
 
 
-requires_docker = pytest.mark.skipif(
-    not _docker_available(), reason="docker daemon not available"
-)
+requires_docker = pytest.mark.skipif(not _docker_available(), reason="docker daemon not available")
 
 
 @pytest.fixture(scope="module")
@@ -46,9 +47,7 @@ def passing_repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     (root / "tests" / "unit").mkdir(parents=True)
     (root / "tests" / "acceptance").mkdir(parents=True)
-    (root / "tests" / "unit" / "test_ok.py").write_text(
-        "def test_true():\n    assert True\n"
-    )
+    (root / "tests" / "unit" / "test_ok.py").write_text("def test_true():\n    assert True\n")
     (root / "tests" / "acceptance" / "test_ok.py").write_text(
         "def test_acceptance_true():\n    assert True\n"
     )
@@ -61,9 +60,7 @@ def failing_repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo2"
     (root / "tests" / "unit").mkdir(parents=True)
     (root / "tests" / "acceptance").mkdir(parents=True)
-    (root / "tests" / "unit" / "test_ok.py").write_text(
-        "def test_true():\n    assert True\n"
-    )
+    (root / "tests" / "unit" / "test_ok.py").write_text("def test_true():\n    assert True\n")
     (root / "tests" / "acceptance" / "test_ok.py").write_text(
         "def test_acceptance_false():\n    assert False, 'not implemented yet'\n"
     )
