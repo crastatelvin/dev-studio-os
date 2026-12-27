@@ -365,6 +365,12 @@ class TestLiveArchitect:
                             family="deepseek",
                             max_output_tokens=1500,
                             temperature=0.0,
+                            # A nominal declared rate, not a claim about FreePi's
+                            # invoice: the point of the assertion is that a non-zero
+                            # price produces a non-zero recorded cost, which is what
+                            # makes the budget guard able to fire.
+                            input_usd_per_mtok=0.28,
+                            output_usd_per_mtok=0.42,
                         )
                     }
                 )
@@ -392,7 +398,14 @@ class TestLiveArchitect:
         async with db.session() as sess:
             ledger = (await sess.execute(select(CostLedger))).scalars().one()
             assert ledger.input_tokens == result.completion.input_tokens
-            assert ledger.usd_cost is not None
+            # The defect this pins: cost used to record as 0.00 whenever the vendor
+            # price table did not know the model, so budgets silently never fired.
+            expected = settings.models.architect.cost_for(
+                result.completion.input_tokens, result.completion.output_tokens
+            )
+            assert float(ledger.usd_cost) > 0, "declared pricing must produce real spend"
+            # The ledger column is Numeric(10, 6), so compare at its own precision.
+            assert float(ledger.usd_cost) == pytest.approx(expected, abs=1e-6)
             row = (await sess.execute(select(StageRun))).scalars().one()
             assert row.provider == "freepi"
             assert row.outcome == StageOutcome.OK.value

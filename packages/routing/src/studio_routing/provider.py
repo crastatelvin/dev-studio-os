@@ -119,7 +119,7 @@ class LiteLLMProvider:
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
         completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
         text = _extract_text(response)
-        cost = _cost_of(response, model.model_id)
+        cost = _cost_of(prompt_tokens, completion_tokens, model)
 
         if max_usd is not None and cost > max_usd:
             # The call already happened, so this is a report, not a veto; the caller
@@ -198,20 +198,16 @@ def _as_dict(response: Any) -> dict[str, Any]:
     return {}
 
 
-def _cost_of(response: Any, model_id: str) -> float:
-    """Best-effort dollar cost.
+def _cost_of(tokens_in: int, tokens_out: int, model: ModelSpec) -> float:
+    """Dollar cost from the *declared* price table.
 
-    LiteLLM's own estimate is preferred because it knows per-model pricing; a
-    response that LiteLLM cannot price yields 0.0 rather than an invented number,
-    and the ledger records zero rather than a lie.
+    Deliberately not LiteLLM's ``completion_cost``. Its price table does not know every
+    model -- it returned 0.0 for the model used in the live run -- and a silent zero
+    disables budget enforcement entirely: every call records as free, so the pre-flight
+    check can never fire. The declared table is authoritative because it is the same
+    number an operator would use to reason about spend.
     """
-    import litellm
-
-    try:
-        cost = litellm.completion_cost(completion_response=response, model=model_id)
-        return float(cost or 0.0)
-    except Exception:  # noqa: BLE001 - unknown model pricing is not an error
-        return 0.0
+    return model.cost_for(tokens_in, tokens_out)
 
 
 def _status_code_of(exc: Exception) -> int | None:

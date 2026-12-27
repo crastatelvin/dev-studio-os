@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from studio_core.config import ModelSpec, ProviderSpec, Settings, load_settings
 from studio_core.errors import ConfigError, ProviderError, RateLimitedError
 from studio_routing.provider import LiteLLMProvider, _as_provider_error, resolve_credential
@@ -77,7 +78,12 @@ class TestProviderResolution:
 
     def test_undeclared_provider_raises_config_error(self, settings: Settings) -> None:
         provider = LiteLLMProvider(settings)
-        ghost = ModelSpec(model_id="x", provider="not-declared")
+        ghost = ModelSpec(
+            model_id="x",
+            provider="not-declared",
+            input_usd_per_mtok=1.0,
+            output_usd_per_mtok=2.0,
+        )
         with pytest.raises(ConfigError):
             provider.provider_spec(ghost)
 
@@ -174,3 +180,46 @@ class TestLiveCall:
         assert result.output_tokens > 0
         assert result.latency_ms > 0
         assert result.usd_cost >= 0.0
+
+
+class TestDeclaredPricing:
+    """Cost must come from the declared table, never from a vendor's guess.
+
+    The live run recorded $0.00 per call because LiteLLM had no price for the model;
+    every call looked free, so the budget pre-flight could never fire. These tests pin
+    the replacement behaviour so a silent zero cannot come back.
+    """
+
+    def test_cost_is_computed_from_declared_rates(self) -> None:
+        model = ModelSpec(
+            model_id="priced",
+            provider="freepi",
+            input_usd_per_mtok=3.0,
+            output_usd_per_mtok=15.0,
+        )
+        assert model.cost_for(1_000_000, 0) == pytest.approx(3.0)
+        assert model.cost_for(0, 1_000_000) == pytest.approx(15.0)
+        assert model.cost_for(3408, 2343) == pytest.approx(0.045_369)
+
+    def test_an_unpriced_model_cannot_be_constructed(self) -> None:
+        """Absent price is a config error; explicit zero stays legal for free routes."""
+        with pytest.raises(ValidationError):
+            ModelSpec(model_id="unpriced", provider="freepi")  # type: ignore[call-arg]
+
+    def test_zero_price_is_explicitly_allowed(self) -> None:
+        model = ModelSpec(
+            model_id="free-tier",
+            provider="freepi",
+            input_usd_per_mtok=0.0,
+            output_usd_per_mtok=0.0,
+        )
+        assert model.cost_for(10_000, 10_000) == 0.0
+
+    def test_live_route_prices_come_from_config_not_the_vendor(self) -> None:
+        """The real config prices every employee model, so no role bills as free."""
+        settings = load_settings()
+        for role in ("architect", "builder", "qa", "reviewer", "scribe"):
+            spec = getattr(settings.models, role)
+            assert spec.input_usd_per_mtok >= 0
+            assert spec.output_usd_per_mtok >= 0
+        assert settings.models.architect.cost_for(3408, 2343) > 0

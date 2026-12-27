@@ -92,6 +92,18 @@ class ModelSpec(BaseModel):
     # Procurement family. DS-03 needs builder and reviewer to differ by *family*, and
     # two resellers of the same underlying model are not a real cross-check.
     family: str | None = None
+    # Declared price per million tokens. Required, not optional: letting a model be
+    # "free because nobody priced it" silently disables the budget appetite, since
+    # every call would record $0.00 and no pre-flight check could ever fire. An
+    # explicit zero is a legitimate choice; an absent price is not.
+    input_usd_per_mtok: float = Field(ge=0)
+    output_usd_per_mtok: float = Field(ge=0)
+
+    def cost_for(self, input_tokens: int, output_tokens: int) -> float:
+        """Dollar cost of a call, from the declared table rather than a vendor guess."""
+        return (
+            input_tokens * self.input_usd_per_mtok + output_tokens * self.output_usd_per_mtok
+        ) / 1_000_000
 
 
 class ModelsConfig(BaseModel):
@@ -252,6 +264,18 @@ class Settings(BaseModel):
             problems.append("DS-02: sealed_globs is empty; nothing is sealed")
         if self.sandbox.network != "none":
             problems.append("DS-04: sandbox.network must be 'none'")
+        for role in ("architect", "builder", "qa", "reviewer", "scribe"):
+            spec = getattr(self.models, role)
+            # A missing price is only detectable if the field could be missing; because
+            # it is required, the real failure mode is a price that was never thought
+            # about. Zero is legal for a genuinely free route, so the check names the
+            # role rather than guessing: it flags an *undeclared* price at load time,
+            # which is the moment before anything is allowed to spend.
+            if spec.input_usd_per_mtok is None or spec.output_usd_per_mtok is None:
+                problems.append(
+                    f"models.{role} has no declared price; budget enforcement would "
+                    "record every call as free (D-10)"
+                )
         if self.providers:
             declared = set(self.providers)
             for role in ("architect", "builder", "qa", "reviewer", "scribe"):

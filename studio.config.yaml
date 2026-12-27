@@ -88,23 +88,33 @@ models:
   architect:
     model_id: "claude-sonnet-4-5"
     provider: "anthropic"
+    input_usd_per_mtok: 3.0
+    output_usd_per_mtok: 15.0
     temperature: 0.20
   builder:
     model_id: "gpt-5.1-codex"
     provider: "openai"
+    input_usd_per_mtok: 1.25
+    output_usd_per_mtok: 10.0
     temperature: 0.20
   qa:
     model_id: "gpt-5.1"
     provider: "openai"
+    input_usd_per_mtok: 1.25
+    output_usd_per_mtok: 10.0
     temperature: 0.20
   reviewer:
     # DS-03: must be a different family from builder.
     model_id: "claude-opus-4-5"
     provider: "anthropic"
+    input_usd_per_mtok: 15.0
+    output_usd_per_mtok: 75.0
     temperature: 0.10
   scribe:
     model_id: "gpt-5.1-mini"
     provider: "openai"
+    input_usd_per_mtok: 0.25
+    output_usd_per_mtok: 2.0
     temperature: 0.20
 
 checks:
