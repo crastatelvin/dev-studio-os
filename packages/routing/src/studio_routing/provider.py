@@ -214,6 +214,24 @@ def _cost_of(response: Any, model_id: str) -> float:
         return 0.0
 
 
+def _status_code_of(exc: Exception) -> int | None:
+    """Best-effort HTTP status from a transport or SDK exception.
+
+    Checked before any message matching because a throttle's own text is often just
+    "429 Too Many Requests" -- no "rate", no "limit" -- so message sniffing alone lets
+    a real throttle through as a generic failure and it is never retried.
+    """
+    for attr in ("status_code", "http_status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if isinstance(status, int):
+        return status
+    return None
+
+
 def _as_provider_error(exc: Exception, base_url: str) -> ProviderError:
     """Translate a transport/provider failure into our typed errors.
 
@@ -222,10 +240,23 @@ def _as_provider_error(exc: Exception, base_url: str) -> ProviderError:
     """
     text = str(exc)
     lowered = text.lower()
-    if "rate" in lowered and "limit" in lowered:
-        return RateLimitedError(text, base_url=base_url)
-    if "401" in text or "authentication" in lowered or "invalid api key" in lowered:
+    status = _status_code_of(exc)
+
+    if status == 429 or ("rate" in lowered and "limit" in lowered):
+        return RateLimitedError(text, base_url=base_url, status=status)
+    if status == 402 or "insufficient credits" in lowered or "payment_required" in lowered:
+        # The provider's account is out of money: retrying cannot fix it and the code
+        # is correct, so name it distinctly rather than as a generic failure.
+        return ProviderError(
+            f"provider account out of credit at {base_url}: {text}", base_url=base_url
+        )
+    if status in (401, 403) or "authentication" in lowered or "invalid api key" in lowered:
         return ProviderError(f"authentication failed for {base_url}: {text}", base_url=base_url)
+    if status == 410:
+        return ProviderError(
+            f"model retired at {base_url} (410 Gone); the configured model id is dead: {text}",
+            base_url=base_url,
+        )
     return ProviderError(text, base_url=base_url)
 
 
