@@ -58,12 +58,15 @@ async def with_retry[T](
     """
     policy = policy or RetryPolicy()
     last: RateLimitedError | None = None
-    for attempt in range(1, policy.max_retries + 1):
+    # ``max_retries`` is the number of *re*attempts, so the total number of calls is
+    # one more than that. Treating it as the call count would make a policy of 0
+    # impossible to express, and "0 retries" has to mean "try once".
+    for attempt in range(1, policy.max_retries + 2):
         try:
             return await call()
         except RateLimitedError as exc:
             last = exc
-            if attempt == policy.max_retries:
+            if attempt > policy.max_retries:
                 break
             await sleep(policy.delay_for(attempt))
     assert last is not None  # the loop only exits with a captured throttle

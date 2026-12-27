@@ -64,6 +64,10 @@ class TransitionResult:
 # Fields a transition is allowed to set as a side effect of arriving in a state.
 _STATE_ENTRY_FIELDS: dict[str, tuple[str, ...]] = {
     TicketState.SPEC_DRAFTING.value: ("started_at",),
+    # Entering review means a spec now exists and a human must know who wrote it.
+    # Provenance only: token counts and cost belong to the stage run, so recording
+    # them here too would create a second, weaker copy of the same fact (D-10).
+    TicketState.SPEC_REVIEW.value: ("model_id", "model_family", "provider"),
     TicketState.MERGING.value: ("review_started_at",),
     TicketState.MERGED.value: ("merged_commit", "finished_at", "review_finished_at"),
     TicketState.REJECTED.value: ("finished_at",),

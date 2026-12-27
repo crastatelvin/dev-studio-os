@@ -1,6 +1,7 @@
 """Dev Studio OS — database layer: models, sessions, and query helpers."""
 
 from studio_db.base import Base, utcnow
+from studio_db.blobstore import BlobStore
 from studio_db.guards import StatusGuardError, install_status_guard, is_installed
 from studio_db.models import (
     AuditAnchor,
@@ -28,6 +29,7 @@ __all__ = [
     "AuditLog",
     "Base",
     "Blob",
+    "BlobStore",
     "CheckResult",
     "CostLedger",
     "Database",
