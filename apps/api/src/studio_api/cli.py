@@ -1,0 +1,305 @@
+"""The ``studio`` command: a thin, scriptable client for the control plane.
+
+The CLI is a peer of the HTTP API, not a back door around it. Both drive the same
+:class:`TicketService`, so the state machine and the audit chain apply identically
+whether a human is typing a command or a UI is clicking a button.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable, Coroutine
+from pathlib import Path
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+from sqlalchemy.ext.asyncio import AsyncSession
+from studio_core.config import Settings, load_settings
+from studio_core.enums import TicketState
+from studio_db import Database, Repository
+from studio_integrity.audit import Ledger
+from studio_orchestrator.tickets import TicketService
+
+app = typer.Typer(
+    add_completion=False,
+    help="Dev Studio OS control plane.",
+    no_args_is_help=True,
+)
+tickets_app = typer.Typer(help="Work with tickets.", no_args_is_help=True)
+audit_app = typer.Typer(help="Inspect the audit chain.", no_args_is_help=True)
+app.add_typer(tickets_app, name="tickets")
+app.add_typer(audit_app, name="audit")
+
+console = Console()
+err_console = Console(stderr=True)
+
+
+def _settings(config: str | None) -> Settings:
+    return load_settings(config) if config else load_settings()
+
+
+def _run[T](coro: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(coro)
+
+
+async def _with_session[T](settings: Settings, fn: Callable[[AsyncSession], Awaitable[T]]) -> T:
+    """Open the database, run ``fn`` in one committed session, close cleanly.
+
+    Ticket mutation happens in a single transaction, so a torn-off CLI call can
+    never leave a half-applied state change behind in the ledger.
+    """
+    database = Database(str(settings.db_url))
+    try:
+        async with database.session() as session:
+            return await fn(session)
+    finally:
+        await database.close()
+
+
+# --- lifecycle ----------------------------------------------------------------
+
+
+@app.command()
+def init(
+    config: str | None = typer.Option(None, "--config", "-c", help="Path to studio.config.yaml"),
+    demo_repo: bool = typer.Option(False, "--demo-repo", help="Also register a demo repository"),
+    demo_path: Path = typer.Option(
+        Path("./demo-repo"),
+        "--demo-path",
+        help="Local checkout to register as the demo repository",
+    ),
+) -> None:
+    """Create the database schema."""
+    settings = _settings(config)
+
+    async def _create() -> None:
+        database = Database(str(settings.db_url))
+        try:
+            await database.create_all()
+        finally:
+            await database.close()
+
+    _run(_create())
+    console.print(f"[green]schema ready[/green] at {settings.db_url}")
+
+    if demo_repo:
+        _run(_add_demo_repo(settings, demo_path))
+
+
+async def _add_demo_repo(settings: Settings, local_path: Path) -> None:
+    database = Database(str(settings.db_url))
+    try:
+        async with database.session() as session:
+            session.add(Repository(name="demo", local_path=str(local_path), default_branch="main"))
+            await session.flush()
+    finally:
+        await database.close()
+    console.print(f"[green]registered[/green] repository 'demo' at {local_path}")
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8000, "--port"),
+    reload: bool = typer.Option(False, "--reload", help="Auto-reload on source change"),
+) -> None:
+    """Run the HTTP control plane."""
+    import uvicorn
+
+    uvicorn.run("studio_api.app:app", host=host, port=port, reload=reload)
+
+
+# --- tickets ------------------------------------------------------------------
+
+
+@tickets_app.command("new")
+def ticket_new(
+    repo_id: str = typer.Argument(..., help="Repository id"),
+    title: str = typer.Argument(..., help="What needs doing"),
+    body: str = typer.Option("", "--body", "-b"),
+    lane: str = typer.Option("L1", "--lane"),
+    priority: int = typer.Option(100, "--priority"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Open a ticket."""
+    settings = _settings(config)
+    appetite = settings.appetite_defaults
+
+    async def _create(session: Any) -> str:
+        ticket = await TicketService(session).create(
+            repo_id=repo_id,
+            title=title,
+            body=body,
+            lane=lane,
+            priority=priority,
+            max_cost_usd=appetite.max_cost_usd,
+            max_attempts=appetite.max_attempts,
+            max_diff_lines=appetite.max_diff_lines,
+            max_wall_minutes=appetite.max_wall_minutes,
+        )
+        return ticket.id
+
+    ticket_id = _run(_with_session(settings, _create))
+    console.print(ticket_id)
+
+
+@tickets_app.command("list")
+def ticket_list(
+    state: str | None = typer.Option(None, "--state", "-s"),
+    lane: str | None = typer.Option(None, "--lane"),
+    limit: int = typer.Option(50, "--limit"),
+    json_out: bool = typer.Option(False, "--json", help="Machine-readable output"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """List tickets, most urgent first."""
+    from sqlalchemy import select
+    from studio_db import Ticket
+
+    settings = _settings(config)
+
+    async def _list(session: Any) -> list[Ticket]:
+        stmt = select(Ticket)
+        if state is not None:
+            stmt = stmt.where(Ticket.status == TicketState(state).value)
+        if lane is not None:
+            stmt = stmt.where(Ticket.lane == lane)
+        stmt = stmt.order_by(Ticket.priority.asc(), Ticket.created_at.asc()).limit(limit)
+        return list((await session.execute(stmt)).scalars().all())
+
+    rows = _run(_with_session(settings, _list))
+    if json_out:
+        console.print_json(
+            json.dumps(
+                [
+                    {
+                        "id": t.id,
+                        "title": t.title,
+                        "status": t.status,
+                        "lane": t.lane,
+                        "priority": t.priority,
+                    }
+                    for t in rows
+                ]
+            )
+        )
+        return
+
+    if not rows:
+        console.print("[dim]no tickets[/dim]")
+        return
+    table = Table(show_header=True, header_style="bold")
+    for column in ("id", "status", "lane", "prio", "title"):
+        table.add_column(column)
+    for t in rows:
+        table.add_row(t.id, t.status, t.lane, str(t.priority), t.title[:60])
+    console.print(table)
+
+
+@tickets_app.command("show")
+def ticket_show(
+    ticket_id: str = typer.Argument(...),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Show one ticket and what may happen to it next."""
+    settings = _settings(config)
+
+    async def _show(session: Any) -> tuple[Any, list[str], list[str]]:
+        service = TicketService(session)
+        ticket = await service.get(ticket_id)
+        human = await service.legal_moves(ticket_id, role="human")
+        machine = await service.legal_moves(ticket_id, role="system")
+        return ticket, human, machine
+
+    ticket, human, machine = _run(_with_session(settings, _show))
+    table = Table(show_header=False, title=ticket.title)
+    table.add_column(style="bold")
+    table.add_column()
+    for row in (
+        ("id", ticket.id),
+        ("status", ticket.status),
+        ("lane", ticket.lane),
+        ("risk", ticket.risk_tier),
+        ("attempts", f"{ticket.attempt_count}/{ticket.max_attempts}"),
+        ("cost", f"${ticket.cost_spent_usd:.4f} / ${ticket.max_cost_usd:.2f}"),
+        ("diff cap", str(ticket.max_diff_lines)),
+        ("branch", ticket.branch_name or "-"),
+        ("human moves", ", ".join(human) or "-"),
+        ("machine moves", ", ".join(machine) or "-"),
+    ):
+        table.add_row(row[0], str(row[1]))
+    console.print(table)
+
+
+@tickets_app.command("move")
+def ticket_move(
+    ticket_id: str = typer.Argument(...),
+    to: str = typer.Argument(..., help="Destination state"),
+    actor: str = typer.Option("human", "--actor", help="Role driving the transition"),
+    reason: str | None = typer.Option(None, "--reason", "-r"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Transition a ticket. Refused transitions exit non-zero."""
+    settings = _settings(config)
+
+    async def _move(session: Any) -> tuple[str, str, str, int]:
+        result = await TicketService(session).transition(
+            ticket_id, TicketState(to), actor=actor, reason=reason
+        )
+        return result.src.value, result.dst.value, result.event, result.seq
+
+    try:
+        src, dst, event, seq = _run(_with_session(settings, _move))
+    except Exception as exc:  # noqa: BLE001 - reported to the operator, then exits 1
+        err_console.print(f"[red]refused:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]{src} -> {dst}[/green] ({event}, audit seq {seq})")
+
+
+# --- audit --------------------------------------------------------------------
+
+
+@audit_app.command("verify")
+def audit_verify(config: str | None = typer.Option(None, "--config", "-c")) -> None:
+    """Recompute the audit chain. Exits non-zero if it does not verify."""
+    settings = _settings(config)
+
+    async def _verify(session: Any) -> tuple[bool, int | None]:
+        return await Ledger(session).verify()
+
+    ok, bad_seq = _run(_with_session(settings, _verify))
+    if ok:
+        console.print("[green]audit chain verified[/green]")
+        return
+    err_console.print(f"[red]audit chain broken at seq {bad_seq}[/red]")
+    raise typer.Exit(code=1)
+
+
+@audit_app.command("tail")
+def audit_tail(
+    ticket_id: str = typer.Argument(...),
+    limit: int = typer.Option(200, "--limit"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Print a ticket's audited history."""
+    settings = _settings(config)
+
+    async def _tail(session: Any) -> list[Any]:
+        return list(await Ledger(session).rows_for_ticket(ticket_id))[:limit]
+
+    rows = _run(_with_session(settings, _tail))
+    if not rows:
+        console.print("[dim]no audit rows[/dim]")
+        return
+    table = Table(show_header=True, header_style="bold")
+    for column in ("seq", "ts", "event", "actor"):
+        table.add_column(column)
+    for row in rows:
+        table.add_row(str(row.seq), row.ts.isoformat(timespec="seconds"), row.event, row.actor)
+    console.print(table)
+
+
+if __name__ == "__main__":
+    app()

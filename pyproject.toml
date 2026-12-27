@@ -45,6 +45,11 @@ exclude = ["tests/fixtures"]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
 ignore = ["S101"]
 
+[tool.ruff.lint.flake8-bugbear]
+# Typer's CLI declaration idiom is `--opt: T = typer.Option(...)`; B008 is about
+# shared mutable defaults and does not apply to these immutable declarations.
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S"]
 

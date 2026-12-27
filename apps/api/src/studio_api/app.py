@@ -1,0 +1,117 @@
+"""FastAPI application: the HTTP control plane.
+
+Route handlers parse input, call a service, and map domain errors to status codes.
+They never write ticket state directly -- the audited transition service is the only
+path a status change can take, and an endpoint that bypassed it would be a hole in
+the guarantees the rest of the system is built on.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from studio_core.config import Settings, load_settings
+from studio_core.errors import StudioError
+from studio_db import Database
+
+from studio_api import __version__
+from studio_api.routes.audit import router as audit_router
+from studio_api.routes.health import router as health_router
+from studio_api.routes.repositories import router as repositories_router
+from studio_api.routes.stages import router as stages_router
+from studio_api.routes.tickets import router as tickets_router
+
+# Domain errors map to HTTP status once, here, rather than by every handler. The
+# `code` the client sees is the stable StudioError code, not a bespoke string.
+_STATUS_BY_CODE = {
+    "studio.not_found": 404,
+    "studio.ticket.not_found": 404,
+    # A legal request that the state machine refuses is a conflict with current
+    # state, not a malformed request: the caller's payload was well-formed.
+    "studio.ticket": 409,
+    "studio.conflict": 409,
+    "studio.budget": 402,
+    "studio.tamper": 409,
+    "studio.gate": 422,
+    "studio.sandbox": 503,
+    "studio.provider": 502,
+    "studio.provider.rate_limited": 429,
+}
+
+
+def _status_for(exc: StudioError) -> int:
+    code = getattr(exc, "code", "studio.error")
+    if code in _STATUS_BY_CODE:
+        return _STATUS_BY_CODE[code]
+    if code.startswith("studio.provider"):
+        return 502
+    return 500
+
+
+async def _studio_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, StudioError)
+    return JSONResponse(
+        status_code=_status_for(exc),
+        content={"code": exc.code, "message": str(exc), "detail": None},
+    )
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Open the database once, close it on shutdown."""
+    settings: Settings = getattr(app.state, "settings", None) or load_settings()
+
+    # An unset chain key would mean an unsigned ledger: the anchors could be
+    # rewritten by anyone with write access, so refuse to start rather than
+    # advertise integrity the system does not provide.
+    problems = settings.validate_invariants()
+    if problems:
+        raise RuntimeError("configuration violates invariants: " + "; ".join(problems))
+
+    database = getattr(app.state, "database", None) or Database(str(settings.db_url))
+    # mkdir is a blocking syscall; in a lifespan it would stall the event loop that is
+    # about to serve requests, so it goes to a worker thread.
+    await asyncio.to_thread(Path(settings.blob_dir).mkdir, parents=True, exist_ok=True)
+
+    app.state.settings = settings
+    app.state.database = database
+    try:
+        yield
+    finally:
+        await database.close()
+
+
+def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
+    """Build the app. Tests pass their own settings and database."""
+    app = FastAPI(
+        title="Dev Studio OS",
+        version=__version__,
+        description="Autonomous engineering control plane with an audited state machine.",
+        lifespan=lifespan,
+    )
+    if settings is not None:
+        app.state.settings = settings
+    if database is not None:
+        app.state.database = database
+
+    app.add_exception_handler(StudioError, _studio_error_handler)
+    app.include_router(health_router)
+    app.include_router(tickets_router)
+    app.include_router(stages_router)
+    app.include_router(audit_router)
+    app.include_router(repositories_router)
+    return app
+
+
+def _dump(app: FastAPI) -> dict[str, Any]:
+    """OpenAPI document. Exposed for the UI codegen and for contract tests."""
+    return app.openapi()
+
+
+app = create_app()

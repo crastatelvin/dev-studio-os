@@ -1,0 +1,182 @@
+"""Request/response models for the control plane.
+
+These are deliberately separate from the ORM models. Serialising ORM rows directly
+would make the API contract an accidental projection of the database schema, so any
+column added -- including internal fields like ``last_error_text`` that may contain
+model output -- would silently become public.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from studio_core.enums import Role, TicketState
+
+# A ticket title is attacker-controlled (it arrives from an issue tracker). It is
+# stored and returned as inert text and never rendered as markup (D-15). The length
+# cap keeps a hostile title from becoming an unbounded prompt payload later.
+_TITLE_MAX = 500
+
+
+class TicketCreate(BaseModel):
+    """Everything needed to open a ticket."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_id: str
+    title: str = Field(min_length=1, max_length=_TITLE_MAX)
+    body: str = ""
+    lane: str = "L1"
+    priority: int = Field(default=100, ge=0, le=10_000)
+    risk_tier: str = "medium"
+    max_cost_usd: float = Field(default=2.50, gt=0, le=1000)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    max_diff_lines: int = Field(default=500, ge=1, le=5000)
+    max_wall_minutes: int = Field(default=60, ge=1, le=10_080)
+    external_id: str | None = None
+
+
+class TransitionRequest(BaseModel):
+    """A request to move a ticket to another state.
+
+    ``to`` and ``actor`` are validated here rather than in the handler: an unknown
+    state or role is malformed input (422), not a state-machine refusal (409), and
+    letting ``TicketState(...)`` raise inside the handler would surface it as a 500.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    to: str
+    actor: str
+    reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("to")
+    @classmethod
+    def _known_state(cls, value: str) -> str:
+        try:
+            TicketState(value)
+        except ValueError as exc:
+            raise ValueError(f"unknown ticket state: {value!r}") from exc
+        return value
+
+    @field_validator("actor")
+    @classmethod
+    def _known_role(cls, value: str) -> str:
+        try:
+            Role(value)
+        except ValueError as exc:
+            raise ValueError(f"unknown actor role: {value!r}") from exc
+        return value
+
+
+class TicketOut(BaseModel):
+    """Public view of a ticket."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    repo_id: str
+    external_id: str | None
+    title: str
+    status: str
+    lane: str
+    risk_tier: str
+    priority: int
+    attempt_count: int
+    max_attempts: int
+    max_diff_lines: int
+    max_cost_usd: float
+    cost_spent_usd: float
+    branch_name: str | None
+    pr_url: str | None
+    merged_commit: str | None
+    blocked_reason: str | None
+    created_at: dt.datetime
+    started_at: dt.datetime | None
+    finished_at: dt.datetime | None
+
+
+class TransitionOut(BaseModel):
+    """The result of a state change, suitable for a UI transition log."""
+
+    id: str
+    status: str
+    from_state: str
+    to_state: str
+    event: str
+    audit_seq: int
+
+
+class LegalMovesOut(BaseModel):
+    """Which states this actor may drive the ticket to right now."""
+
+    ticket_id: str
+    status: str
+    actor: str
+    moves: list[str]
+
+
+class AuditRowOut(BaseModel):
+    """One ledger row."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seq: int
+    event: str
+    actor: str
+    ticket_id: str | None
+    row_hash: str
+    ts: dt.datetime
+
+
+class HealthOut(BaseModel):
+    """Liveness plus the invariants that make the system trustworthy."""
+
+    status: str
+    database: bool
+    audit_chain_ok: bool
+    config_violations: list[str]
+    version: str
+
+
+class StageRunOut(BaseModel):
+    """One employee attempt, as the UI presents it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    ticket_id: str
+    role: str
+    attempt: int
+    outcome: str
+    model_id: str | None
+    input_tokens: int
+    output_tokens: int
+    usd_cost: float
+    latency_ms: int
+    started_at: dt.datetime
+    finished_at: dt.datetime | None
+    error_text: str | None
+
+
+class CheckResultOut(BaseModel):
+    """One machine-gate check."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    kind: str
+    status: str
+    duration_ms: int
+    output_tail: str | None
+
+
+class ErrorOut(BaseModel):
+    """Uniform error body. ``code`` is stable; ``message`` is for humans."""
+
+    code: str
+    message: str
+    detail: dict[str, Any] | None = None
