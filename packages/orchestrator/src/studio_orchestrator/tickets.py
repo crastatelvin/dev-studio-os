@@ -187,8 +187,10 @@ class TicketService:
         if dst is TicketState.MERGED and "finished_at" not in fields:
             ticket.finished_at = now
 
-        await self.session.flush()
-
+        # The audit row is appended *before* flushing the status change, and the
+        # ledger's own flush carries both. Flushing the ticket first would mean a
+        # committed status change with no audit row, which the database guard
+        # refuses -- correctly -- so the two must enter the same flush.
         row = await self.ledger.append(
             tr.event,
             actor=actor,

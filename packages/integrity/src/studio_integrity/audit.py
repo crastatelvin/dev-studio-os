@@ -61,8 +61,15 @@ class Ledger:
 
         The head must be read inside the same transaction as the insert; a concurrent
         writer would otherwise build two rows on the same predecessor.
+
+        The head read is deliberately autoflush-free. Without that, reading the head
+        first pushes any pending (uncommitted) change to the database -- including a
+        ticket status change -- before this row exists to justify it, which the status
+        guard correctly refuses. Suppressing the flush keeps the status change and its
+        audit row in one atomic flush.
         """
-        head = await self.head()
+        with self.session.no_autoflush:
+            head = await self.head()
         body = dict(payload or {})
         moment = ts or utcnow()
         # The timestamp is hashed from its canonical string form stored *in the payload*.

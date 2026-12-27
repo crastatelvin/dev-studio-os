@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from studio_db.base import Base
+from studio_db.guards import install_status_guard
 
 T = TypeVar("T")
 
@@ -49,6 +50,10 @@ class Database:
         self._session_factory = async_sessionmaker(
             self.engine, expire_on_commit=False, class_=AsyncSession
         )
+        # A status change without its audit row desynchronises the ticket from the
+        # ledger while the chain still verifies, so the guard is installed with the
+        # engine rather than left to each caller to remember.
+        install_status_guard()
 
     @contextlib.asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
