@@ -53,13 +53,45 @@ class StudioSection(BaseModel):
     ws_coalesce_ms: int = 16
 
 
+# Wire formats the adapter knows how to speak. A provider that is not one of these
+# needs a new adapter, so this stays a closed set even though provider *names* are open.
+WireFormat = Literal["openai-completions", "anthropic-messages", "google-generative"]
+
+
+class ProviderSpec(BaseModel):
+    """How to reach one inference provider.
+
+    Providers are configuration, not code: adding FreePi, or a direct Anthropic key,
+    must not mean editing the adapter. Only a genuinely new wire protocol does.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_url: str
+    api: WireFormat = "openai-completions"
+    # Name of the environment variable holding the credential. The value is never
+    # stored in configuration, so a config file stays safe to commit.
+    api_key_env: str | None = None
+    api_key_file: str | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def _no_trailing_slash(cls, v: str) -> str:
+        return v.rstrip("/")
+
+
 class ModelSpec(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     model_id: str
-    provider: Literal["anthropic", "openai", "google", "local"]
+    # A key into ``Settings.providers``. Open on purpose: a new provider is a config
+    # entry, not a code change.
+    provider: str
     temperature: float = Field(default=0.2, ge=0, le=2)
     max_output_tokens: int = 8000
+    # Procurement family. DS-03 needs builder and reviewer to differ by *family*, and
+    # two resellers of the same underlying model are not a real cross-check.
+    family: str | None = None
 
 
 class ModelsConfig(BaseModel):
@@ -72,9 +104,32 @@ class ModelsConfig(BaseModel):
     scribe: ModelSpec
 
     def family(self, role: str) -> str:
-        """Provider family of the model assigned to ``role``. Drives DS-03."""
+        """Procurement family for ``role``. Drives the DS-03 cross-check.
+
+        Falls back to the provider key when no explicit family is declared, so the
+        invariant still has something meaningful to compare.
+        """
         spec: ModelSpec = getattr(self, role)
-        return spec.provider
+        return spec.family or spec.provider
+
+
+class VerificationRoute(BaseModel):
+    """One provider route the live integration test exercises.
+
+    Kept separate from ``models`` on purpose: a verification model is not an
+    employee. Declaring routes here lets the live test run against free tiers while
+    production roles keep their real vendors, and makes each test target explicit
+    rather than inherited from whichever role happens to be configured.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str
+    model_id: str
+    # Substring the reply must contain. Defaults to the PONG probe; a route whose
+    # model answers differently declares its own expectation instead of being
+    # dropped from verification.
+    expect: str = "PONG"
 
 
 class ChecksConfig(BaseModel):
@@ -131,6 +186,10 @@ class Settings(BaseModel):
     appetite_defaults: AppetiteDefaults = AppetiteDefaults()
     sealed_globs: list[str]
     models: ModelsConfig
+    providers: dict[str, ProviderSpec] = Field(default_factory=dict)
+    # Routes the marked live test exercises. Empty means no live target, which is a
+    # valid deployment (offline CI) rather than a broken config.
+    verification: list[VerificationRoute] = Field(default_factory=list)
     checks: ChecksConfig
     sandbox: SandboxConfig = SandboxConfig()
     github: GitHubConfig = GitHubConfig()
@@ -193,7 +252,29 @@ class Settings(BaseModel):
             problems.append("DS-02: sealed_globs is empty; nothing is sealed")
         if self.sandbox.network != "none":
             problems.append("DS-04: sandbox.network must be 'none'")
+        if self.providers:
+            declared = set(self.providers)
+            for role in ("architect", "builder", "qa", "reviewer", "scribe"):
+                key = getattr(self.models, role).provider
+                if key not in declared:
+                    problems.append(f"models.{role}.provider {key!r} is not declared in providers")
+            for i, route in enumerate(self.verification):
+                if route.provider not in declared:
+                    problems.append(
+                        f"verification[{i}].provider {route.provider!r} "
+                        "is not declared in providers"
+                    )
         return problems
+
+    def provider_for(self, role: str) -> ProviderSpec:
+        """Resolve the provider spec for a role, or raise ``ConfigError``."""
+        spec = getattr(self.models, role)
+        try:
+            return self.providers[spec.provider]
+        except KeyError as exc:
+            raise ConfigError(
+                f"models.{role}.provider {spec.provider!r} is not configured under providers"
+            ) from exc
 
 
 _ENV_MAP = {
