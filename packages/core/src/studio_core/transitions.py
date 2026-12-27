@@ -76,7 +76,10 @@ TRANSITIONS: tuple[Transition, ...] = (
     _t(S.HUMAN_REVIEW, S.BUILDING, "human"),
     _t(S.HUMAN_REVIEW, S.REJECTED, "human"),
     _t(S.HUMAN_REVIEW, S.BLOCKED_HUMAN, "human"),
-    # single-attempt terminal: the human gate owns merging
+    # Merge execution is machine-owned: it either lands the commit or bounces back
+    # to the human gate (conflict, failing post-merge check). Without the MERGED edge
+    # this terminal state was unreachable and no ticket could ever complete.
+    _t(S.MERGING, S.MERGED, "system"),
     _t(S.MERGING, S.HUMAN_REVIEW, "system"),
     # blocked recovery (DECISIONS D-03: re-seal is human-gated)
     _t(S.BLOCKED_HUMAN, S.SPEC_DRAFTING, "human"),

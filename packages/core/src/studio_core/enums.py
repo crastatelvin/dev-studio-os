@@ -40,12 +40,30 @@ BLOCKED_STATES: frozenset[TicketState] = frozenset(
 
 
 class Role(StrEnum):
+    """Every actor the state machine names. Employees plus the machine itself.
+
+    ``SYSTEM`` and ``INTEGRITY`` are not employees: they are the orchestrator acting on
+    its own behalf (advancing a gate, reacting to a tamper signal). They are first-class
+    members rather than magic strings so an edge can never name a role that does not
+    exist -- a mismatch that would only surface at runtime, mid-ticket.
+    """
+
     ARCHITECT = "architect"
     QA_PRE = "qa_pre"
     BUILDER = "builder"
     REVIEWER = "reviewer"
     SCRIBE = "scribe"
     HUMAN = "human"
+    # The orchestrator, not a model: advancing CHECKING -> REVIEWING, executing a merge.
+    SYSTEM = "system"
+    # Raised by the tamper-integrity path (DS-02).
+    INTEGRITY = "integrity"
+
+
+EMPLOYEE_ROLES: frozenset[Role] = frozenset(
+    {Role.ARCHITECT, Role.QA_PRE, Role.BUILDER, Role.REVIEWER, Role.SCRIBE}
+)
+NON_EMPLOYEE_ROLES: frozenset[Role] = frozenset({Role.SYSTEM, Role.INTEGRITY, Role.HUMAN})
 
 
 class Lane(StrEnum):
