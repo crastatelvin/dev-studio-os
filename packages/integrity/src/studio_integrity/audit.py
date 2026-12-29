@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.hashing import GENESIS, chain_row_hash, hmac_sign, hmac_verify
 from studio_db.base import utcnow
@@ -68,45 +69,49 @@ class Ledger:
         ticket status change -- before this row exists to justify it, which the status
         guard correctly refuses. Suppressing the flush keeps the status change and its
         audit row in one atomic flush.
+
+        Concurrent writers may race on ``seq`` (two read the same head). On a UNIQUE
+        constraint failure we roll back, re-read head, recompute the hash, and retry.
         """
-        with self.session.no_autoflush:
-            head = await self.head()
-        body = dict(payload or {})
-        moment = ts or utcnow()
-        # The timestamp is hashed from its canonical string form stored *in the payload*.
-        # A database column would lose the timezone and microseconds on some drivers,
-        # making an untampered chain fail verification after a round trip.
-        stamp = moment.astimezone(dt.UTC).isoformat(timespec="microseconds")
-        body["_ts"] = stamp
-        row_hash = chain_row_hash(
-            seq=head.seq + 1,
-            prev_hash=head.row_hash,
-            ticket_id=ticket_id,
-            event=event,
-            actor=actor,
-            payload=body,
-        )
-        row = AuditLog(
-            # The sequence number is assigned here, not left to the database.
-            #
-            # ``row_hash`` above commits to ``seq``, so the stored row must carry
-            # exactly that number. Relying on autoincrement broke that guarantee: after
-            # the newest rows were deleted, SQLite reused the freed ``rowid`` and wrote a
-            # row whose seq disagreed with the hash it was given -- an intact-looking
-            # chain that fails verification forever. Assigning the value makes the hash
-            # and the column the same fact.
-            seq=head.seq + 1,
-            ticket_id=ticket_id,
-            event=event,
-            actor=actor,
-            payload=body,
-            prev_hash=head.row_hash,
-            row_hash=row_hash,
-            ts=moment,
-        )
-        self.session.add(row)
-        await self.session.flush()
-        return row
+        max_retries = 10
+        for attempt in range(max_retries):
+            try:
+                with self.session.no_autoflush:
+                    head = await self.head()
+                body = dict(payload or {})
+                moment = ts or utcnow()
+                # The timestamp is hashed from its canonical string form stored *in the payload*.
+                # A database column would lose the timezone and microseconds on some drivers,
+                # making an untampered chain fail verification after a round trip.
+                stamp = moment.astimezone(dt.UTC).isoformat(timespec="microseconds")
+                body["_ts"] = stamp
+                row_hash = chain_row_hash(
+                    seq=head.seq + 1,
+                    prev_hash=head.row_hash,
+                    ticket_id=ticket_id,
+                    event=event,
+                    actor=actor,
+                    payload=body,
+                )
+                row = AuditLog(
+                    seq=head.seq + 1,
+                    ticket_id=ticket_id,
+                    event=event,
+                    actor=actor,
+                    payload=body,
+                    prev_hash=head.row_hash,
+                    row_hash=row_hash,
+                    ts=moment,
+                )
+                self.session.add(row)
+                await self.session.flush()
+                return row
+            except IntegrityError:
+                await self.session.rollback()
+                if attempt == max_retries - 1:
+                    raise
+                await asyncio.sleep(0.001 * (attempt + 1))
+        raise RuntimeError("unreachable")
 
     async def verify(self, *, stop_at: int | None = None) -> tuple[bool, int | None]:
         """Recompute the whole chain.

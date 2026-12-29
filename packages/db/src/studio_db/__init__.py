@@ -3,6 +3,7 @@
 from studio_db.base import Base, utcnow
 from studio_db.blobstore import BlobStore
 from studio_db.guards import StatusGuardError, install_status_guard, is_installed
+from studio_db.locks import acquire_path_locks, release_path_locks
 from studio_db.models import (
     AuditAnchor,
     AuditLog,
@@ -44,8 +45,10 @@ __all__ = [
     "StageRun",
     "StatusGuardError",
     "Ticket",
+    "acquire_path_locks",
     "install_status_guard",
     "is_installed",
+    "release_path_locks",
     "sqlite_memory",
     "utcnow",
 ]
