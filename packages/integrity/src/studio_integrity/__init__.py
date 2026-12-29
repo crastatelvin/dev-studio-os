@@ -9,6 +9,14 @@ from studio_integrity.audit import (
     verify_chain_of_record,
     write_anchor,
 )
+from studio_integrity.seal import (
+    SealError,
+    SealResult,
+    TamperReport,
+    compute_seal,
+    verify_seal,
+    verify_seal_detailed,
+)
 
 __version__ = "0.0.1"
 
@@ -20,4 +28,10 @@ __all__ = [
     "verify_against_anchor",
     "verify_chain_of_record",
     "write_anchor",
+    "SealError",
+    "SealResult",
+    "TamperReport",
+    "compute_seal",
+    "verify_seal",
+    "verify_seal_detailed",
 ]
