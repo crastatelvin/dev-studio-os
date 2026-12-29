@@ -17,7 +17,20 @@ from studio_integrity.seal import (
     verify_seal,
     verify_seal_detailed,
 )
+from studio_integrity.gate_runner import (
+    GateCheck,
+    GateResult,
+    GateRunnerError,
+    run_gate,
+)
 from studio_integrity.tamper_detector import (
+    Finding as TamperFinding,
+    TamperScanResult,
+    TamperDetectorError,
+    scan_file,
+    scan_diff,
+    scan_directory,
+)
     Finding as TamperFinding,
     TamperScanResult,
     TamperDetectorError,
