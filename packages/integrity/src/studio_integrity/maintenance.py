@@ -20,7 +20,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import AsyncIterator
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_db.guards import MAINTENANCE_PREFIX
 from studio_db.models import Ticket
@@ -28,12 +28,21 @@ from studio_db.models import Ticket
 from studio_integrity.audit import Ledger
 
 
-def _status_of(session: AsyncSession, ticket_id: str) -> str | None:
-    """Current in-memory status of a ticket in this session, if it is loaded."""
+async def _status_of(session: AsyncSession, ticket_id: str) -> str | None:
+    """Current status of a ticket as this transaction sees it.
+
+    A loaded ORM object wins, because its pending change is not in the database yet and
+    is what this transaction will write. Otherwise the row is read: the identity map only
+    holds objects that went through the ORM, so a status written with a bulk ``UPDATE``
+    -- the very kind of correction this helper exists to sanction -- used to be invisible
+    here. The block then looked like it changed nothing, recorded nothing, and the caller
+    was left believing an unaudited change had been audited.
+    """
     for obj in session.identity_map.values():
         if isinstance(obj, Ticket) and obj.id == ticket_id:
             return str(inspect(obj).attrs["status"].value)
-    return None
+    row = (await session.execute(select(Ticket.status).where(Ticket.id == ticket_id))).first()
+    return None if row is None else str(row[0])
 
 
 @contextlib.asynccontextmanager
@@ -58,9 +67,9 @@ async def maintenance_change(
     if not reason or not reason.strip():
         raise ValueError("maintenance_change requires a non-empty reason")
 
-    before = _status_of(session, ticket_id)
+    before = await _status_of(session, ticket_id)
     yield
-    after = _status_of(session, ticket_id)
+    after = await _status_of(session, ticket_id)
 
     if before is None or after is None or before == after:
         return

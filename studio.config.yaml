@@ -55,7 +55,6 @@ providers:
     base_url: "https://inference.freepi.ai/v1"
     api: "openai-completions"
     api_key_env: "FREEPI_API_KEY"
-    api_key_file: "~/.dsh/.credentials.yaml"
   anthropic:
     base_url: "https://api.anthropic.com/v1"
     api: "anthropic-messages"

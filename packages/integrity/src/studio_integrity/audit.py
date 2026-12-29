@@ -12,6 +12,7 @@ import asyncio
 import dataclasses
 import datetime as dt
 import json
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,15 @@ class Ledger:
             payload=body,
         )
         row = AuditLog(
+            # The sequence number is assigned here, not left to the database.
+            #
+            # ``row_hash`` above commits to ``seq``, so the stored row must carry
+            # exactly that number. Relying on autoincrement broke that guarantee: after
+            # the newest rows were deleted, SQLite reused the freed ``rowid`` and wrote a
+            # row whose seq disagreed with the hash it was given -- an intact-looking
+            # chain that fails verification forever. Assigning the value makes the hash
+            # and the column the same fact.
+            seq=head.seq + 1,
             ticket_id=ticket_id,
             event=event,
             actor=actor,
@@ -187,6 +197,14 @@ async def verify_against_anchor(
     """Verify the database chain *and* prove the chain was not truncated.
 
     Returns ``(ok, detail)`` where ``detail`` explains the first failure.
+
+    Two independent records guard against truncation: the newest ``AuditAnchor`` row and
+    the signed anchor files on disk. Checking only the row means an attacker who deletes
+    the database's tail *and* the anchor rows leaves a chain that verifies against
+    nothing; the files exist precisely so that one of the two survives a compromise of
+    the other. An anchor that cannot be cross-checked is therefore a failure, not a
+    pass -- a verifier that returns True when its evidence is missing is reporting
+    "nothing went wrong" when the truthful answer is "I cannot tell".
     """
     ledger = Ledger(session)
     ok, bad_seq = await ledger.verify()
@@ -195,6 +213,14 @@ async def verify_against_anchor(
 
     anchor = await session.scalar(select(AuditAnchor).order_by(AuditAnchor.seq.desc()).limit(1))
     if anchor is None:
+        # No row proves nothing about the files, which may still exist and disagree.
+        if anchor_dir is not None:
+            highest = await asyncio.to_thread(_highest_anchor_file, anchor_dir)
+            if highest is not None:
+                return False, (
+                    f"anchor files exist up to seq {highest} but no anchor row remains "
+                    "(audit_anchor was wiped?)"
+                )
         return True, "no anchors exist yet; chain is internally consistent"
 
     expected = hmac_sign(secret, anchor_payload(anchor.seq, anchor.row_hash))
@@ -211,16 +237,115 @@ async def verify_against_anchor(
     if head.seq < anchor.seq:
         return False, f"chain was truncated: head {head.seq} < anchored {anchor.seq}"
 
-    if anchor_dir is not None and anchor.anchor_path:
-        exists, on_disk_signature, dir_exists = await asyncio.to_thread(
-            _read_anchor_file, Path(anchor.anchor_path)
-        )
-        if exists and on_disk_signature != expected:
-            return False, "on-disk anchor disagrees with the database anchor"
-        if not exists and not dir_exists:
-            return True, "anchor file directory absent; database anchor verified"
+    if anchor_dir is not None:
+        # The directory is the evidence store. If the operator configured one, an anchor
+        # that is not in it means the evidence was removed -- pass only when nothing was
+        # ever anchored to disk and nothing is there to contradict that.
+        highest = await asyncio.to_thread(_highest_anchor_file, anchor_dir)
+        if highest is not None and highest > anchor.seq:
+            return False, (
+                f"anchor file at seq {highest} is newer than the newest anchor row "
+                f"({anchor.seq}); anchor rows were removed (truncation?)"
+            )
+        if anchor.anchor_path:
+            exists, on_disk_signature, dir_exists = await asyncio.to_thread(
+                _read_anchor_file, Path(anchor.anchor_path)
+            )
+            if not exists:
+                # A recorded path with no file is a deleted checkpoint, whether or not
+                # the directory survived. Treating it as acceptable made deleting the
+                # signed evidence a way to disable truncation detection.
+                where = "directory missing" if not dir_exists else "file missing"
+                return False, (
+                    f"anchor file for seq {anchor.seq} is gone ({where}); the signed "
+                    "checkpoint was removed"
+                )
+            if on_disk_signature != expected:
+                return False, "on-disk anchor disagrees with the database anchor"
 
     return True, f"verified {head.seq} rows against anchor {anchor.seq}"
+
+
+_ANCHOR_FILE = re.compile(r"^anchor-(\d{10})\.json$")
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Verification:
+    """The result of verifying the chain of record, and how far that went.
+
+    ``anchored`` is the part that matters to a caller making a decision: a chain that is
+    internally consistent but has never been checkpointed cannot prove it was not
+    truncated, so reporting a bare ``ok: true`` for it overstates the evidence.
+    """
+
+    ok: bool
+    anchored: bool
+    detail: str
+    first_bad_seq: int | None = None
+
+
+async def verify_chain_of_record(
+    session: AsyncSession,
+    *,
+    secret: bytes | None,
+    anchor_dir: Path | None = None,
+) -> Verification:
+    """The one entry point callers should use to answer "is the ledger trustworthy?".
+
+    Every caller previously reached for :meth:`Ledger.verify`, which recomputes the
+    chain and stops there. That check is circular by construction: it asks whether the
+    rows agree with each other, so an attacker who deletes the tail -- rows *and* anchor
+    rows -- leaves a shorter chain that verifies perfectly. The anchor is the external
+    evidence that makes truncation visible, so verification has to consult it.
+
+    Without a signing key the anchor cannot be checked. That is reported as a failure
+    rather than downgraded to success: an integrity check that answers "fine" when it
+    could not look is worse than no check, because callers cannot tell the two apart.
+    The message names the missing setting so the fix is obvious.
+    """
+    if secret is None:
+        return Verification(
+            ok=False,
+            anchored=False,
+            detail=(
+                "audit_chain_key is not configured (set STUDIO_AUDIT_CHAIN_KEY); "
+                "anchor signatures cannot be verified, so the ledger is unverified"
+            ),
+        )
+
+    ok, detail = await verify_against_anchor(session, secret, anchor_dir=anchor_dir)
+    anchored = ok and await _has_anchor(session)
+    first_bad = None
+    if not ok:
+        # Only pay for the row walk when the result is a failure and the caller wants to
+        # know *where*; the anchor path already walked the chain once.
+        _ok, first_bad = await Ledger(session).verify()
+    return Verification(ok=ok, anchored=anchored, detail=detail, first_bad_seq=first_bad)
+
+
+async def _has_anchor(session: AsyncSession) -> bool:
+    anchor = await session.scalar(select(AuditAnchor.id).limit(1))
+    return anchor is not None
+
+
+def _highest_anchor_file(anchor_dir: Path) -> int | None:
+    """The highest seq present in ``anchor_dir``, or ``None`` if there are no files.
+
+    The filenames are the index: they are written by this module and read back only to
+    answer "how far was this chain ever checkpointed". Parsing the name avoids opening
+    every file just to count them.
+    """
+    if not anchor_dir.exists():
+        return None
+    highest: int | None = None
+    for path in anchor_dir.iterdir():
+        match = _ANCHOR_FILE.match(path.name)
+        if match is None:
+            continue
+        seq = int(match.group(1))
+        if highest is None or seq > highest:
+            highest = seq
+    return highest
 
 
 def _write_anchor_file(anchor_dir: Path, seq: int, row_hash: str, signature: str) -> str:

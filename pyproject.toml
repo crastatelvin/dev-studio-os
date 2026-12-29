@@ -78,6 +78,9 @@ dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.25",
   "pyyaml>=6.0",
+  # PyYAML ships no inline types. Without the stubs mypy --strict fails on every
+  # `import yaml`, so this is a build requirement, not a convenience.
+  "types-pyyaml>=6.0",
   "ruff>=0.9",
   "mypy>=1.14",
 ]

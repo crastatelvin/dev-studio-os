@@ -24,6 +24,12 @@ class NotFoundError(StudioError):
     code = "studio.not_found"
 
 
+class ForbiddenError(StudioError):
+    """The caller is not entitled to the action it asked for (DS-01)."""
+
+    code = "studio.forbidden"
+
+
 class ConflictError(StudioError):
     code = "studio.conflict"
 

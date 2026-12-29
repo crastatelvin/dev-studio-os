@@ -29,7 +29,8 @@ the source specs and is normative.
 
 ## Status
 
-Phase 0 (foundation, tooling, sandbox image, fixture repo) — in progress.
+Phase 0 (foundation, tooling, sandbox image, fixture repo) — complete.
+Phase 1 (core, worktrees, integrity) — in progress.
 See `docs/DEV_STUDIO_CHECKLIST.md` for the master tracker and `docs/DEV_STUDIO_PLAN.md`
 for the 64-task micro-step playbook.
 

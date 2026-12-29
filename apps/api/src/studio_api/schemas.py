@@ -137,6 +137,9 @@ class HealthOut(BaseModel):
     status: str
     database: bool
     audit_chain_ok: bool
+    # Why the chain is or is not verified. Without it, a 503 says "something is wrong"
+    # and leaves the operator to guess which of a dozen causes applies.
+    audit_detail: str = ""
     config_violations: list[str]
     version: str
 

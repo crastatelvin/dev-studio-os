@@ -52,6 +52,10 @@ class Role(StrEnum):
     QA_PRE = "qa_pre"
     BUILDER = "builder"
     REVIEWER = "reviewer"
+    # Not a stage of its own. The Scribe writes the PR summary while the merge is in
+    # flight, inside ``MERGING``, so no transition edge names this role -- see D-01.
+    # It stays in ``EMPLOYEE_ROLES`` because it is a model-backed employee and its work
+    # is billed and audited like any other, not because callers should route to it.
     SCRIBE = "scribe"
     HUMAN = "human"
     # The orchestrator, not a model: advancing CHECKING -> REVIEWING, executing a merge.

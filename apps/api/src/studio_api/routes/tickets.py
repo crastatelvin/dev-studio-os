@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
-from studio_core.enums import TicketState
+from fastapi import APIRouter, Header, Query, status
+from studio_core.enums import Role, TicketState
 from studio_db.models import Ticket
 from studio_orchestrator.tickets import TicketService
 
-from studio_api.deps import SessionDep, SettingsDep
+from studio_api.deps import SessionDep, SettingsDep, require_human_token
 from studio_api.schemas import (
     LegalMovesOut,
     TicketCreate,
@@ -83,14 +83,25 @@ async def get_ticket(ticket_id: str, session: SessionDep) -> Ticket:
 
 @router.post("/{ticket_id}/transition", response_model=TransitionOut)
 async def transition_ticket(
-    ticket_id: str, body: TransitionRequest, session: SessionDep
+    ticket_id: str,
+    body: TransitionRequest,
+    session: SessionDep,
+    cfg: SettingsDep,
+    authorization: Annotated[str | None, Header()] = None,
 ) -> TransitionOut:
     """Move a ticket to another state.
 
     This is the only endpoint that changes ``status``, and it cannot bypass the
     state machine: an illegal edge or an unauthorised role is a 409, and the
     transition's audit row is written in the same transaction.
+
+    A transition claiming the human actor must present the operator token. The
+    ``actor`` field is what the caller says it is, so without this check the human-only
+    edges -- most importantly the merge approval -- would be open to any client that
+    typed the right word.
     """
+    if body.actor == Role.HUMAN:
+        require_human_token(cfg, authorization)
     dst = TicketState(body.to)
     result = await TicketService(session).transition(
         ticket_id,

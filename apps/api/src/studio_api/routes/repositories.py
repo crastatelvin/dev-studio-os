@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from studio_db.models import Repository
@@ -54,7 +54,11 @@ async def create_repository(body: RepositoryCreate, session: SessionDep) -> Repo
 @router.get("", response_model=list[RepositoryOut])
 async def list_repositories(
     session: SessionDep,
-    limit: Annotated[int, Field(ge=1, le=500)] = 100,
+    # ``Field`` here was silently inert: FastAPI only applies a constraint to a query
+    # parameter when it is declared with ``Query``. ``limit=-1`` or ``limit=10**9`` was
+    # therefore accepted and passed straight to SQL -- an unbounded read wearing the
+    # appearance of a bounded one.
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[Repository]:
     rows = await session.execute(select(Repository).order_by(Repository.name).limit(limit))
     return list(rows.scalars().all())

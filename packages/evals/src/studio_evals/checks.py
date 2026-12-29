@@ -10,12 +10,24 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from studio_core.enums import CheckKind
 
 from studio_evals.gate import CheckSpec
+
+#: Semgrep rules baked into the sandbox image (see ``sandboxes/dev-exec/Dockerfile``).
+#: ``--config=auto`` downloads rulesets from the Semgrep registry on every run, which
+#: cannot work in a ``--network none`` sandbox: the check would either hang until its
+#: timeout or fail outright, turning the SAST gate into a permanent red or a permanent
+#: skip. The registry config is baked at build time instead, so a scan is hermetic.
+SEMGREP_OFFLINE_CONFIG = "/opt/semgrep/rules"
+
+#: Total package coordinates for the TS gate. Both are installed in the image, because
+#: ``npx`` with no network cannot resolve a package that is not already there.
+TS_PACKAGES = ("typescript", "vitest")
 
 #: Paths no check should ever scan: vendored code and build output are not the
 #: ticket's responsibility, and scanning them buries real findings in noise.
@@ -34,6 +46,28 @@ IGNORED_PATHS: tuple[str, ...] = (
 
 def _excludes_flag() -> str:
     return ",".join(f"./{p}" for p in IGNORED_PATHS)
+
+
+def _semgrep_command(*extra: str) -> str:
+    """A hermetic semgrep invocation.
+
+    ``--metrics=off`` matters as much as the local config: with metrics on, semgrep
+    still attempts a registry handshake and emits a warning-that-becomes-an-error in
+    some versions, so the flag is part of "this scan needs no network" rather than a
+    nicety.
+    """
+    parts = [
+        "semgrep",
+        "scan",
+        f"--config={SEMGREP_OFFLINE_CONFIG}",
+        "--error",
+        "--quiet",
+        "--metrics=off",
+        "--disable-version-check",
+        *extra,
+        ".",
+    ]
+    return " ".join(parts)
 
 
 @dataclass(slots=True)
@@ -81,13 +115,15 @@ def python_checkset(
         CheckSpec(
             kind=CheckKind.UNIT,
             name="pytest-unit",
-            command=f"python -m pytest {unit_path} -q --no-header",
+            # Quoted like every other path argument: a repository whose test directory
+            # has a space in its name must run the same check, not a broken one.
+            command=f"python -m pytest {shlex.quote(unit_path)} -q --no-header",
             timeout_s=timeout_s,
         ),
         CheckSpec(
             kind=CheckKind.ACCEPTANCE,
             name="pytest-acceptance",
-            command=f"python -m pytest {acceptance_path} -q --no-header",
+            command=f"python -m pytest {shlex.quote(acceptance_path)} -q --no-header",
             timeout_s=timeout_s,
         ),
     ]
@@ -96,9 +132,8 @@ def python_checkset(
             CheckSpec(
                 kind=CheckKind.SAST,
                 name="semgrep",
-                command=(
-                    "semgrep scan --config=auto --error --quiet "
-                    f"--exclude {' --exclude '.join(IGNORED_PATHS)} ."
+                command=_semgrep_command(
+                    *[f"--exclude={p}" for p in IGNORED_PATHS],
                 ),
                 timeout_s=300.0,
             )
@@ -121,6 +156,23 @@ def typescript_checkset(*, timeout_s: float = 300.0, run_sast: bool = True) -> C
             kind=CheckKind.SECRETS,
             name="gitleaks",
             command="gitleaks detect --no-git --redact --exit-code 1 --source .",
+            timeout_s=120.0,
+        ),
+        # Fails loudly rather than at `npx` resolution time. Without this, a missing
+        # binary surfaces as an npx "could not determine executable" error that reads
+        # like a repo problem instead of a missing offline toolchain.
+        CheckSpec(
+            kind=CheckKind.LINT,
+            name="node-toolchain",
+            command=(
+                "command -v node >/dev/null || { echo 'node missing from sandbox'; exit 1; }; "
+                + " ".join(
+                    f"npx --no-install {pkg} --version >/dev/null 2>&1 || "
+                    f"{{ echo '{pkg} missing from sandbox "
+                    f"(npx cannot install offline)'; exit 1; }};"
+                    for pkg in TS_PACKAGES
+                )
+            ).rstrip(";"),
             timeout_s=120.0,
         ),
         CheckSpec(
@@ -153,7 +205,7 @@ def typescript_checkset(*, timeout_s: float = 300.0, run_sast: bool = True) -> C
             CheckSpec(
                 kind=CheckKind.SAST,
                 name="semgrep",
-                command="semgrep scan --config=auto --error --quiet .",
+                command=_semgrep_command(),
                 timeout_s=300.0,
             )
         )

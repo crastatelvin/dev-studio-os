@@ -11,26 +11,26 @@
 
 | Phase | Task Range | Done | Total | % Complete | Status | Target Tag |
 | --- | --- | :---: | :---: | :---: | --- | --- |
-| **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `0` | `8` | `0%` | ⬜ Not Started | `v0.0.1-init` |
-| **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `0` | `14` | `0%` | ⬜ Not Started | `v0.1.0-core-guards` |
+| **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `6` | `8` | `75%` | 🟡 In Progress | `v0.0.1-init` |
+| **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `0` | `14` | `0%` | 🟡 In Progress | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`0`** | **`64`** | **`0%`** | ⬜ **Not Started** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`6`** | **`64`** | **`9%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
 ## 1. Phase 0 — Foundation, Tooling & Sandbox Image
 
 - [ ] **`D-0.1` Host Prerequisites Verified** (`git worktree`, Python 3.12, `uv`, Node 22, `pnpm`, Docker w/ `seccomp`, `jq`, `sqlite3`)
-- [ ] **`D-0.2` Initialize `dev-studio-os/` Repo & Layout** (hygiene files, `Apache-2.0`, docs copied)
-- [ ] **`D-0.3` Root Python Workspace (`uv`)** (`ruff` w/ `ASYNC/S`, `mypy --strict`, `pytest` markers, `uv.lock`)
+- [x] **`D-0.2` Initialize `dev-studio-os/` Repo & Layout** (hygiene files, `Apache-2.0`, docs copied)
+- [x] **`D-0.3` Root Python Workspace (`uv`)** (`ruff` w/ `ASYNC/S`, `mypy --strict`, `pytest` markers, `uv.lock`)
 - [ ] **`D-0.4` Root TypeScript Workspace (`pnpm` + Turborepo)** (strict TS, ban `dangerouslySetInnerHTML`)
-- [ ] **`D-0.5` `studio.config.yaml` & `.env.example`** (`L0..L3` lanes, `wip_review_cap: 5`, appetite caps, `init_env.sh`)
-- [ ] **`D-0.6` Master `Makefile`** (idempotent `make bootstrap`)
-- [ ] **`D-0.7` Hardened `--network none` Sandbox (`sandboxes/dev-exec/`)** (cached offline tools, non-root, seccomp, socket escape test PASS)
-- [ ] **`D-0.8` Fixture Repo (`sample_repo`) & Baseline CI** (intentional bug, `AGENTS.md`, `tests/acceptance/`, `ci.yml`)
+- [x] **`D-0.5` `studio.config.yaml` & `.env.example`** (`L0..L3` lanes, `wip_review_cap: 5`, appetite caps, `init_env.sh`)
+- [x] **`D-0.6` Master `Makefile`** (idempotent `make bootstrap`)
+- [x] **`D-0.7` Hardened `--network none` Sandbox (`sandboxes/dev-exec/`)** (cached offline tools, non-root, seccomp, socket escape test PASS)
+- [x] **`D-0.8` Fixture Repo (`sample_repo`) & Baseline CI** (intentional bug, `AGENTS.md`, `tests/acceptance/`, `ci.yml`)
 - [ ] **🏁 Phase 0 Exit Gate:** `make bootstrap && make check && make test-sandbox` green
 
 ---

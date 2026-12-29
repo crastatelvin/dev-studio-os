@@ -37,7 +37,7 @@ test-e2e: ## End-to-end pipeline tests
 
 check: lint typecheck test-unit test-contract ## Full static + unit gate
 
-codegen: ## Regenerate OpenAPI -> TS client
+codegen: ## Regenerate the committed OpenAPI document
 	$(PY) python -m studio_api.export_openapi
 
 sandbox-build: ## Build the hardened --network none dev image

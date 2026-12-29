@@ -160,3 +160,46 @@ async def test_maintenance_escape_hatch_is_audited(db: Database, ticket: Ticket)
         assert fresh.status == TicketState.REJECTED.value
         events = [r.event for r in await Ledger(session).rows_for_ticket(ticket.id)]
         assert any(e.startswith("maintenance:") for e in events)
+
+
+async def test_maintenance_change_audits_a_bulk_update(db: Database, ticket: Ticket) -> None:
+    """A status changed by raw UPDATE must still be recorded.
+
+    ``_status_of`` used to read only ``session.identity_map``, which holds just objects
+    that went through the ORM. A bulk ``UPDATE`` -- the exact correction this helper
+    exists to sanction -- was therefore invisible: the block appeared to change nothing,
+    recorded nothing, and committed an unaudited status change while the caller believed
+    it had been audited. The status guard does not catch it either, because it inspects
+    dirty ORM instances and a bulk UPDATE dirties none.
+    """
+    async with db.session() as session:
+        async with maintenance_change(session, ticket.id, reason="bulk repair"):
+            await session.execute(
+                update(Ticket)
+                .where(Ticket.id == ticket.id)
+                .values(status=TicketState.REJECTED.value)
+            )
+        await session.commit()
+
+    async with db.session() as session:
+        fresh = await session.get(Ticket, ticket.id)
+        assert fresh is not None
+        assert fresh.status == TicketState.REJECTED.value
+        rows = [r for r in await Ledger(session).rows_for_ticket(ticket.id)]
+        maintenance = [r for r in rows if r.event.startswith("maintenance:")]
+        assert len(maintenance) == 1
+        # The row must say what it did, not merely that something happened.
+        assert maintenance[0].payload["from"] == "INTAKE"
+        assert maintenance[0].payload["to"] == TicketState.REJECTED.value
+
+
+async def test_maintenance_change_still_skips_a_no_op(db: Database, ticket: Ticket) -> None:
+    """Reading the row must not turn an empty block into an unconditional audit row."""
+    async with db.session() as session:
+        async with maintenance_change(session, ticket.id, reason="nothing to do"):
+            pass
+        await session.commit()
+
+    async with db.session() as session:
+        events = [r.event for r in await Ledger(session).rows_for_ticket(ticket.id)]
+        assert not any(e.startswith("maintenance:") for e in events)

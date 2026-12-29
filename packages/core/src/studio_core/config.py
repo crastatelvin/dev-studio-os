@@ -73,6 +73,11 @@ class ProviderSpec(BaseModel):
     # stored in configuration, so a config file stays safe to commit.
     api_key_env: str | None = None
     api_key_file: str | None = None
+    # Dotted key inside ``api_key_file`` when that file is structured (YAML). Required
+    # to read such a file: a credential file holding a whole document is not a key, and
+    # sending its bytes as a bearer token sends a path and three other vendors' secrets
+    # to whichever provider is called.
+    api_key_file_key: str | None = None
 
     @field_validator("base_url")
     @classmethod
@@ -210,8 +215,16 @@ class Settings(BaseModel):
     db_url: str = "sqlite+aiosqlite:///./studio.db"
     blob_dir: str = "./.blobs"
     worktree_root: str = "./.worktrees"
+    # Where signed audit anchors are checkpointed. Unset means the database anchor row
+    # is the only proof, which is enough for a self-check but cannot detect a wipe of
+    # both tables -- so production sets it and verification then also reads the files.
+    anchor_dir: str | None = None
     hmac_secret: str | None = None
     audit_chain_key: str | None = None
+    # Bearer token a caller must present to drive a ``human`` transition over HTTP.
+    # Unset means no human transition may be made through the API at all (DS-01):
+    # anyone who can reach the port would otherwise be able to approve a merge.
+    human_token: str | None = None
     log_level: str = "INFO"
 
     @field_validator("lanes")
@@ -249,33 +262,45 @@ class Settings(BaseModel):
         return matches_any(path, self.sealed_globs)
 
     def reviewer_family_differs(self) -> bool:
-        """DS-03 tripwire: builder and reviewer must be different model families."""
-        return self.models.family("builder") != self.models.family("reviewer")
+        """DS-03 tripwire: builder and reviewer must be different model families.
 
-    def validate_invariants(self) -> list[str]:
-        """Return a list of violated invariants. Empty means the config is sound."""
+        Family alone is not enough. Two resellers of one underlying model declare
+        different families while returning the same model's answers, so a cross-family
+        review between them is a second opinion that costs money and buys nothing. The
+        model id must differ too, and so must the concrete model behind any alias.
+        """
+        builder, reviewer = self.models.builder, self.models.reviewer
+        if self.models.family("builder") == self.models.family("reviewer"):
+            return False
+        if builder.model_id == reviewer.model_id:
+            return False
+        # An alias on the same route is still the same model, whatever it is called.
+        return not (builder.provider == reviewer.provider and builder.family == reviewer.family)
+
+    def validate_invariants(self, *, require_signing_key: bool = False) -> list[str]:
+        """Return a list of violated invariants. Empty means the config is sound.
+
+        ``require_signing_key`` is for a real startup. The check is opt-in because a
+        process that never touches the ledger (a codegen run, a test that only renders
+        routes) has no reason to demand a key, while the server that does serve the
+        ledger must refuse to start without one -- an unset key means unsigned anchors
+        that anyone with write access could recompute.
+        """
         problems: list[str] = []
         if not self.reviewer_family_differs():
             problems.append(
                 "DS-03: builder and reviewer resolve to the same provider family "
                 f"({self.models.family('builder')}); a cross-family review is impossible"
             )
+        if require_signing_key and not self.audit_chain_key:
+            problems.append(
+                "DS-09: audit_chain_key is unset; anchors would be unsigned and the "
+                "ledger could be rewritten without detection"
+            )
         if not self.sealed_globs:
             problems.append("DS-02: sealed_globs is empty; nothing is sealed")
         if self.sandbox.network != "none":
             problems.append("DS-04: sandbox.network must be 'none'")
-        for role in ("architect", "builder", "qa", "reviewer", "scribe"):
-            spec = getattr(self.models, role)
-            # A missing price is only detectable if the field could be missing; because
-            # it is required, the real failure mode is a price that was never thought
-            # about. Zero is legal for a genuinely free route, so the check names the
-            # role rather than guessing: it flags an *undeclared* price at load time,
-            # which is the moment before anything is allowed to spend.
-            if spec.input_usd_per_mtok is None or spec.output_usd_per_mtok is None:
-                problems.append(
-                    f"models.{role} has no declared price; budget enforcement would "
-                    "record every call as free (D-10)"
-                )
         if self.providers:
             declared = set(self.providers)
             for role in ("architect", "builder", "qa", "reviewer", "scribe"):
@@ -300,13 +325,32 @@ class Settings(BaseModel):
                 f"models.{role}.provider {spec.provider!r} is not configured under providers"
             ) from exc
 
+    def audit_chain_key_bytes(self) -> bytes | None:
+        """The anchor signing key as bytes, or ``None`` when none is configured.
+
+        Returning ``None`` rather than raising keeps "there is no key" a fact the
+        verifier can report, instead of an exception a caller might swallow and turn
+        into a pass.
+        """
+        if not self.audit_chain_key:
+            return None
+        return self.audit_chain_key.encode()
+
+    def anchor_path(self) -> Path | None:
+        """Where signed anchors live, or ``None`` when the directory is not configured."""
+        if not self.anchor_dir:
+            return None
+        return Path(self.anchor_dir)
+
 
 _ENV_MAP = {
     "STUDIO_DB_URL": "db_url",
     "STUDIO_BLOB_DIR": "blob_dir",
     "STUDIO_WORKTREE_ROOT": "worktree_root",
+    "STUDIO_ANCHOR_DIR": "anchor_dir",
     "STUDIO_HMAC_SECRET": "hmac_secret",
     "STUDIO_AUDIT_CHAIN_KEY": "audit_chain_key",
+    "STUDIO_HUMAN_TOKEN": "human_token",
     "STUDIO_LOG_LEVEL": "log_level",
 }
 

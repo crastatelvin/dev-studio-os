@@ -167,6 +167,111 @@ def test_branch_name_is_deterministic() -> None:
 
 
 @pytest.mark.unit
+def test_ticket_id_that_prefixes_another_is_not_confused(
+    manager: WorktreeManager,
+) -> None:
+    """``t1`` and ``t10`` are different tickets; a substring match says otherwise.
+
+    Registration used to be tested with ``f"worktree {path}" in block``, so looking up
+    ``t1`` found ``t10``'s block and returned the wrong worktree -- which would have let
+    one ticket's Builder read and write another ticket's checkout.
+    """
+    first = manager.create("t1")
+    second = manager.create("t10")
+    assert first.path != second.path
+
+    assert manager.get("t1") is not None
+    assert manager.get("t1").path == first.path
+    assert manager.get("t10").path == second.path
+    assert manager.list() == ["t1", "t10"]
+
+
+@pytest.mark.unit
+def test_list_ignores_a_sibling_directory_sharing_the_root_prefix(
+    repo: Path, tmp_path: Path
+) -> None:
+    """A path under ``worktrees2`` must not be listed under ``worktrees``.
+
+    The old prefix comparison (``line[9:].startswith(root)``) reported
+    ``/tmp/worktrees2/x`` as ticket ``2/x`` of ``/tmp/worktrees``.
+    """
+    root = tmp_path / "worktrees"
+    sibling = tmp_path / "worktrees2"
+    manager = WorktreeManager(repo_path=repo, root=root)
+    manager.create("t1")
+
+    run_git(repo, "worktree", "add", "-q", "-b", "other", str(sibling / "x"), "main")
+    assert manager.list() == ["t1"]
+
+
+@pytest.mark.unit
+def test_create_never_destroys_an_existing_checkout(manager: WorktreeManager, repo: Path) -> None:
+    """A real checkout at the target path is refused, not deleted.
+
+    The old condition was inverted: a directory *with* ``.git`` was removed, which threw
+    away a checkout and any uncommitted work in it, while a directory *without* ``.git``
+    raised. Losing a Builder's in-flight work is unrecoverable, so the fix refuses
+    everything that is already there rather than deciding what looks safe to delete.
+    """
+    wt = manager.create("t1")
+    uncommitted = wt.path / "in-flight.txt"
+    uncommitted.write_text("not yet committed\n")
+
+    # Forget the git registration but keep the directory: exactly the shape of a
+    # worktree that a crashed run or a manual `git worktree prune` left behind.
+    run_git(repo, "worktree", "remove", "--force", str(wt.path), check=False)
+    if not wt.path.exists():
+        wt.path.mkdir(parents=True)
+        (wt.path / ".git").write_text("gitdir: somewhere\n")
+    uncommitted.write_text("not yet committed\n")
+
+    with pytest.raises(ConflictError):
+        manager.create("t1")
+    # The point of refusing is that the work is still on disk.
+    assert uncommitted.read_text() == "not yet committed\n"
+
+
+@pytest.mark.unit
+def test_debris_directory_is_refused_and_left_intact(manager: WorktreeManager) -> None:
+    """Debris is not silently reclaimed; it is reported so an operator can decide."""
+    debris = manager.root / "t1"
+    debris.mkdir(parents=True)
+    (debris / "stray.txt").write_text("left behind\n")
+
+    with pytest.raises(ConflictError, match="remove it by hand"):
+        manager.create("t1")
+    assert (debris / "stray.txt").read_text() == "left behind\n"
+
+
+@pytest.mark.unit
+def test_unmerged_branch_survives_removal(manager: WorktreeManager, repo: Path) -> None:
+    """Teardown must not throw away the only copy of an unmerged ticket's work.
+
+    ``remove()`` deleted the branch unconditionally while its docstring promised never
+    to delete a merged ticket's branch. Losing an unmerged branch loses the work.
+    """
+    wt = manager.create("t1")
+    (wt.path / "work.txt").write_text("valuable\n")
+    wt.commit("work worth keeping")
+
+    manager.remove("t1")  # default call: no explicit keep request
+    assert run_git(repo, "rev-parse", "--verify", wt.branch, check=False).ok
+
+
+@pytest.mark.unit
+def test_merged_branch_is_deleted_on_removal(manager: WorktreeManager, repo: Path) -> None:
+    """Once the work is merged, the branch is redundant and should be cleaned up."""
+    wt = manager.create("t1")
+    (wt.path / "work.txt").write_text("valuable\n")
+    wt.commit("work worth keeping")
+
+    # Merge the branch into main, then tear down.
+    _git(repo, "merge", "--no-ff", "-m", "merge t1", wt.branch)
+    manager.remove("t1")
+    assert not run_git(repo, "rev-parse", "--verify", wt.branch, check=False).ok
+
+
+@pytest.mark.unit
 def test_stash_into_captures_uncommitted_work(manager: WorktreeManager, tmp_path: Path) -> None:
     wt = manager.create("t1")
     (wt.path / "README.md").write_text("# repo\n\nwork in flight\n")

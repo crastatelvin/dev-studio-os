@@ -13,6 +13,8 @@ tickets asking the same question must not collide on the primary key.
 from __future__ import annotations
 
 import os
+import re
+import tempfile
 from pathlib import Path
 
 from sqlalchemy import select
@@ -25,6 +27,17 @@ from studio_db.models import Blob
 # marked untrusted unless the caller says otherwise. The UI must not render it as HTML.
 DEFAULT_MEDIA_TYPE = "text/plain; charset=utf-8"
 
+# A digest is a path component, so it is validated before it is ever joined to the root.
+# Without this, a digest of ``../../etc/passwd`` reads and writes outside the blob store:
+# the value arrives from callers and from stored rows, neither of which is trusted.
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _validate_digest(digest: str) -> str:
+    if not _DIGEST.match(digest):
+        raise ValueError(f"not a content digest: {digest!r}")
+    return digest
+
 
 def _path_for(root: Path, digest: str) -> Path:
     """Shard on the first two hex characters.
@@ -32,7 +45,7 @@ def _path_for(root: Path, digest: str) -> Path:
     Thousands of blobs in one directory makes every lookup a directory scan on some
     filesystems; two levels of 256 keeps the fan-out flat.
     """
-    return root / digest[:2] / digest[2:4] / digest
+    return root / _validate_digest(digest)[:2] / digest[2:4] / digest
 
 
 class BlobStore:
@@ -56,9 +69,27 @@ class BlobStore:
             path.parent.mkdir(parents=True, exist_ok=True)
             # Write beside the target, then rename: a reader never sees a half-written
             # blob at its final address, even if the process dies mid-write.
-            tmp = path.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            os.replace(tmp, path)
+            #
+            # The temp name must be unique per *write*, not per digest. Two writers that
+            # put the same content concurrently shared one ``<digest>.tmp``: writer A
+            # finished its write while writer B was still filling the same file, then
+            # renamed B's half-written inode into place -- a truncated blob stored under
+            # the address of the full one, i.e. silent corruption of a replay artefact.
+            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{digest}.", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                    # Durability before publication: a rename can survive a crash that
+                    # the file contents do not, leaving an empty blob at a real address.
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(tmp_name, path)
+            except BaseException:
+                # Leave no debris behind on failure; the rename is the publish step.
+                tmp = Path(tmp_name)
+                if tmp.exists():
+                    tmp.unlink()
+                raise
         return digest
 
     def read_bytes(self, digest: str) -> bytes:

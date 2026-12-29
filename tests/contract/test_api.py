@@ -16,10 +16,25 @@ from studio_api.app import create_app
 from studio_core.config import Settings, load_settings
 from studio_db import Database, Repository, sqlite_memory
 
+# The operator secret the ``settings`` fixture configures. Human-only transitions need
+# it; machine roles never send it, which is the distinction the tests are asserting.
+HUMAN_TOKEN = "test-human-token"
+HUMAN_AUTH = {"Authorization": f"Bearer {HUMAN_TOKEN}"}
+
 
 @pytest.fixture
 async def settings() -> Settings:
-    return load_settings()
+    """Real config with one deliberate override: an anchor signing key.
+
+    The application refuses to start without ``audit_chain_key`` (DS-09), because an
+    unkeyed ledger cannot prove it was not rewritten. The shipped config has no key --
+    it is supplied by the environment in a real deployment -- so the tests supply one
+    here rather than weakening the startup check. Everything else is the real file, so
+    assertions about configured defaults still test the configured defaults.
+    """
+    return load_settings().model_copy(
+        update={"audit_chain_key": "test-anchor-key", "human_token": HUMAN_TOKEN}
+    )
 
 
 @pytest.fixture
@@ -51,6 +66,36 @@ async def _new_ticket(client: AsyncClient, repo_id: str, **overrides: object) ->
     resp = await client.post("/tickets", json=body)
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+async def _march_to_human_review(client: AsyncClient, repo_id: str) -> dict:
+    """Drive a ticket along the only legal path to the merge approval.
+
+    Kept in one place because every auth test needs the ticket to sit on a human-only
+    edge: the approval is the action worth protecting, so a test that exercises the gate
+    from INTAKE would only prove the gate refuses a transition that was illegal anyway.
+    """
+    ticket = await _new_ticket(client, repo_id)
+    tid = ticket["id"]
+    steps = [
+        ("SPEC_DRAFTING", "architect"),
+        ("SPEC_REVIEW", "architect"),
+        ("SPEC_APPROVED", "human"),
+        ("TEST_AUTHORING", "qa_pre"),
+        ("TESTS_SEALED", "qa_pre"),
+        ("BUILDING", "builder"),
+        ("CHECKING", "builder"),
+        ("REVIEWING", "system"),
+        ("HUMAN_REVIEW", "reviewer"),
+    ]
+    for to_state, actor in steps:
+        resp = await client.post(
+            f"/tickets/{tid}/transition",
+            json={"to": to_state, "actor": actor},
+            headers=HUMAN_AUTH,
+        )
+        assert resp.status_code == 200, f"{to_state} refused: {resp.text}"
+    return ticket
 
 
 # --- health -------------------------------------------------------------------
@@ -129,6 +174,7 @@ async def test_illegal_transition_is_409_not_500(client: AsyncClient, repo: Repo
     resp = await client.post(
         f"/tickets/{ticket['id']}/transition",
         json={"to": "MERGED", "actor": "human"},
+        headers=HUMAN_AUTH,
     )
     assert resp.status_code == 409
     assert resp.json()["code"] == "studio.ticket"
@@ -157,6 +203,7 @@ async def test_unknown_destination_state_is_422(client: AsyncClient, repo: Repos
     resp = await client.post(
         f"/tickets/{ticket['id']}/transition",
         json={"to": "NOT_A_STATE", "actor": "human"},
+        headers=HUMAN_AUTH,
     )
     assert resp.status_code == 422
 
@@ -169,6 +216,86 @@ async def test_legal_moves_reflect_the_actor(client: AsyncClient, repo: Reposito
     ).json()
     assert "SPEC_DRAFTING" in human["moves"]
     assert "SPEC_DRAFTING" not in builder["moves"]
+
+
+# --- human authorisation (DS-01) ----------------------------------------------
+
+
+async def test_merge_approval_requires_the_operator_token(
+    client: AsyncClient, repo: Repository
+) -> None:
+    """The approval edge is human-only, so it must prove the caller is the human.
+
+    ``actor`` is a claim in the request body. Without this gate any client could post
+    ``{"to": "MERGING", "actor": "human"}`` and self-approve its own merge, which is the
+    one decision the whole pipeline exists to route to a person.
+
+    All four outcomes are asserted against one ticket: the march to HUMAN_REVIEW is the
+    expensive part, and a refused approval leaves the ticket where it was, so the cases
+    are independent without paying for the setup four times.
+    """
+    ticket = await _march_to_human_review(client, repo.id)
+    url = f"/tickets/{ticket['id']}/transition"
+    approve = {"to": "MERGING", "actor": "human"}
+
+    # 1. No header at all.
+    resp = await client.post(url, json=approve)
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "studio.forbidden"
+
+    # 2. A header that is well-formed but wrong.
+    resp = await client.post(url, json=approve, headers={"Authorization": "Bearer not-it"})
+    assert resp.status_code == 403
+
+    # 3. A non-bearer scheme is not treated as a token.
+    resp = await client.post(url, json=approve, headers={"Authorization": f"Basic {HUMAN_TOKEN}"})
+    assert resp.status_code == 403
+
+    # A refused approval must not have moved the ticket.
+    state = (await client.get(f"/tickets/{ticket['id']}")).json()["status"]
+    assert state == "HUMAN_REVIEW"
+
+    # 4. The correct token approves the merge.
+    resp = await client.post(url, json=approve, headers=HUMAN_AUTH)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["to_state"] == "MERGING"
+
+
+async def test_unconfigured_human_token_fails_closed(database: Database, repo: Repository) -> None:
+    """A missing secret disables human actions; it must not open them.
+
+    The tempting default is "no token configured, so no check" -- which turns a forgotten
+    environment variable into an unauthenticated approval endpoint. This asserts the
+    opposite: no secret means no human action, *even with* a plausible header attached.
+    """
+    settings = load_settings().model_copy(
+        update={"audit_chain_key": "test-anchor-key", "human_token": None}
+    )
+    app = create_app(settings=settings, database=database)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://studio") as http:
+        ticket = await _new_ticket(http, repo.id)
+        resp = await http.post(
+            f"/tickets/{ticket['id']}/transition",
+            json={"to": "SPEC_DRAFTING", "actor": "human"},
+            headers={"Authorization": "Bearer anything"},
+        )
+    assert resp.status_code == 403
+    assert "STUDIO_HUMAN_TOKEN" in resp.json()["message"]
+
+
+async def test_machine_roles_need_no_token(client: AsyncClient, repo: Repository) -> None:
+    """Gating machine transitions too would be a real outage, not extra safety.
+
+    The orchestrator dispatches these itself; requiring a bearer token from it would
+    protect nothing and stop the pipeline.
+    """
+    ticket = await _new_ticket(client, repo.id)
+    resp = await client.post(
+        f"/tickets/{ticket['id']}/transition",
+        json={"to": "SPEC_DRAFTING", "actor": "architect"},
+    )
+    assert resp.status_code == 200
 
 
 # --- audit --------------------------------------------------------------------
@@ -195,7 +322,13 @@ async def test_audit_verify_reports_ok(client: AsyncClient, repo: Repository) ->
     await _new_ticket(client, repo.id)
     resp = await client.get("/audit/verify")
     assert resp.status_code == 200
-    assert resp.json() == {"ok": True, "first_bad_seq": None}
+    body = resp.json()
+    assert body["ok"] is True
+    assert body["first_bad_seq"] is None
+    # A chain that has never been checkpointed is not "anchored", and the response has
+    # to say so: reporting it as fully verified would overstate the evidence.
+    assert body["anchored"] is False
+    assert "anchor" in body["detail"]
 
 
 # --- listing ------------------------------------------------------------------
@@ -270,3 +403,53 @@ async def test_create_and_list_repository(client: AsyncClient) -> None:
     assert resp.status_code == 201
     rows = (await client.get("/repositories")).json()
     assert any(r["name"] == "svc" for r in rows)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 10**9])
+async def test_repository_list_limit_is_enforced(client: AsyncClient, limit: int) -> None:
+    """The bound must actually reject, not just look authoritative in the signature.
+
+    Declaring the constraint with ``Field`` on a query parameter is accepted by FastAPI
+    and then ignored, so every one of these reached SQL as a real LIMIT -- ``-1`` and
+    ``10**9`` unbounded reads with the shape of a guarded endpoint.
+    """
+    resp = await client.get("/repositories", params={"limit": limit})
+    assert resp.status_code == 422
+
+
+async def test_repository_list_accepts_the_upper_bound(client: AsyncClient) -> None:
+    resp = await client.get("/repositories", params={"limit": 500})
+    assert resp.status_code == 200
+
+
+# --- unconfigured signing key -------------------------------------------------
+
+
+async def test_unkeyed_ledger_reports_unverified(settings: Settings, database: Database) -> None:
+    """An instance with no signing key must say so, not report a healthy ledger.
+
+    The startup invariant refuses to boot without a key, so this drives the verifier
+    directly with the key removed: the behaviour under test is that "I could not check"
+    is reported as failure. A verifier that returns success when its evidence is missing
+    is indistinguishable from one that passes on tampered data.
+    """
+    from studio_integrity.audit import Ledger, verify_chain_of_record
+
+    unkeyed = settings.model_copy(update={"audit_chain_key": None})
+    async with database.session() as session:
+        await Ledger(session).append("e", "x", {}, ticket_id="t1")
+    async with database.session() as session:
+        result = await verify_chain_of_record(session, secret=unkeyed.audit_chain_key_bytes())
+
+    assert result.ok is False
+    assert result.anchored is False
+    assert "audit_chain_key" in result.detail
+
+
+async def test_startup_refuses_without_a_signing_key(database: Database) -> None:
+    """``create_app`` must not boot a control plane that cannot prove its ledger."""
+    unkeyed = load_settings().model_copy(update={"audit_chain_key": None})
+    with pytest.raises(RuntimeError, match="DS-09"):
+        app = create_app(settings=unkeyed, database=database)
+        async with app.router.lifespan_context(app):
+            pass

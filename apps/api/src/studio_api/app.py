@@ -36,6 +36,10 @@ _STATUS_BY_CODE = {
     # state, not a malformed request: the caller's payload was well-formed.
     "studio.ticket": 409,
     "studio.conflict": 409,
+    # DS-01: the caller could not be proven entitled to the action (e.g. a human-only
+    # transition without the operator token). Not a conflict with state -- retrying
+    # unchanged will fail identically -- and not a 500, which would read as a bug.
+    "studio.forbidden": 403,
     "studio.budget": 402,
     "studio.tamper": 409,
     "studio.gate": 422,
@@ -70,7 +74,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # An unset chain key would mean an unsigned ledger: the anchors could be
     # rewritten by anyone with write access, so refuse to start rather than
     # advertise integrity the system does not provide.
-    problems = settings.validate_invariants()
+    #
+    # ``require_signing_key=True`` is what makes that promise real. The default call
+    # skipped it, so the comment above described a refusal that could never happen: an
+    # instance with no key started happily and then reported a ledger it could not
+    # verify.
+    problems = settings.validate_invariants(require_signing_key=True)
     if problems:
         raise RuntimeError("configuration violates invariants: " + "; ".join(problems))
 

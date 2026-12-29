@@ -43,6 +43,12 @@ Renames chosen so the state name states what is happening, not who is idle:
 `BLOCKED_HUMAN` escalation with `kind='BLOCKER'`, because eval regressions happen at
 merge time to a *set* of tickets, not inside one ticket's lifecycle.
 
+`Role.SCRIBE` follows from the same rename, and is deliberately unreachable from the
+state machine. The Scribe writes the PR summary while `MERGING` is in flight: a sub-step
+inside one state, not a stage a ticket waits in. It stays in `EMPLOYEE_ROLES` because its
+calls are billed and audited like any other employee's, but no `TRANSITIONS` edge names
+`scribe`, so callers must never expect a `SCRIBING`-style transition to exist.
+
 `BUDGET` is not a state either (D-02).
 
 ## D-02 — Budget is an escalation, not a state

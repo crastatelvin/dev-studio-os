@@ -62,6 +62,25 @@ def worktree_path(root: Path, ticket_id: str) -> Path:
     return root / ticket_id
 
 
+def _registered_paths(repo_path: Path) -> set[Path]:
+    """Absolute paths git itself reports as registered worktrees.
+
+    Git is the authority on what is a worktree. Matching its output by substring is
+    how a lookup for ``t1`` used to find ``t10``: the old check asked whether the text
+    ``worktree /root/t1`` appeared anywhere in the block, and ``worktree /root/t10``
+    contains it. Parsing the ``worktree <path>`` lines and comparing resolved paths
+    removes the whole class.
+    """
+    listing = run_git(repo_path, "worktree", "list", "--porcelain").stdout
+    paths: set[Path] = set()
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            # Resolve because git may report a symlinked or relative spelling of the
+            # same directory, and two spellings of one path must compare equal.
+            paths.add(Path(line[len("worktree ") :]).resolve())
+    return paths
+
+
 class WorktreeManager:
     """Creates, lists, and removes ticket worktrees for one repository."""
 
@@ -88,14 +107,21 @@ class WorktreeManager:
             return existing
 
         if path.exists():
-            # A directory with no git metadata is debris from a crashed run.
-            if (path / ".git").exists():
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                raise ConflictError(
-                    f"worktree path exists and is not a git checkout: {path}",
-                    ticket_id=ticket_id,
-                )
+            # Anything already at this path is refused, never deleted.
+            #
+            # The condition here used to be inverted -- it deleted directories that
+            # *had* ``.git`` (destroying a real checkout and whatever the ticket had
+            # not committed) and raised on the ones that did not. Rather than flip the
+            # branches, drop the deletion: a directory at this path is indistinguishable
+            # from crash debris, a human's file, and a worktree some other repository
+            # registered under the same root. Only the first is safe to remove, and the
+            # cost of guessing wrong is unrecoverable. Reclaiming debris is an operator
+            # action, and the message says so.
+            raise ConflictError(
+                f"worktree path already exists and is not registered with git: {path} "
+                f"(remove it by hand if it is debris from an interrupted run)",
+                ticket_id=ticket_id,
+            )
 
         # Record the base commit beside the worktree. Without this, a resume would
         # have to guess the base and would default to HEAD -- making the ticket's diff
@@ -128,13 +154,7 @@ class WorktreeManager:
     def get(self, ticket_id: str) -> Worktree | None:
         """Return the worktree if it is registered with git, else ``None``."""
         path = worktree_path(self.root, ticket_id)
-        listing = run_git(self.repo_path, "worktree", "list", "--porcelain").stdout
-        registered = False
-        for block in listing.split("\n\n"):
-            if f"worktree {path}" in block:
-                registered = True
-                break
-        if not registered:
+        if path.resolve() not in _registered_paths(self.repo_path):
             return None
         base_file = self.root / f".{ticket_id}.base"
         if not base_file.exists():
@@ -159,27 +179,51 @@ class WorktreeManager:
         return wt
 
     def remove(self, ticket_id: str, *, delete_branch: bool = True) -> None:
-        """Tear down a worktree. Never deletes the branch of a merged ticket."""
+        """Tear down a worktree.
+
+        The branch is deleted only when the work in it is already reachable elsewhere
+        -- that is, when the branch has been merged. Deleting an unmerged branch throws
+        away a ticket's only copy of its work, and the previous default did exactly
+        that while the docstring promised the opposite.
+
+        ``delete_branch=False`` is an explicit request to keep it regardless.
+        """
         path = worktree_path(self.root, ticket_id)
+        branch = branch_name(ticket_id)
+        merged = self._is_merged(branch)
         run_git(self.repo_path, "worktree", "remove", "--force", str(path), check=False)
         if path.exists():
             shutil.rmtree(path, ignore_errors=True)
         run_git(self.repo_path, "worktree", "prune", check=False)
-        if delete_branch:
-            branch = branch_name(ticket_id)
+        if delete_branch and merged:
             run_git(self.repo_path, "branch", "-D", branch, check=False)
+
+    def _is_merged(self, branch: str) -> bool:
+        """True when ``branch`` is reachable from the default branch.
+
+        ``git branch --merged`` compares against HEAD of the current checkout, which is
+        not necessarily the default branch in the management repo; asking for the exact
+        target is the difference between "merged somewhere" and "merged into main".
+        """
+        target = default_branch(self.repo_path)
+        if not run_git(self.repo_path, "rev-parse", "--verify", branch, check=False).ok:
+            # No branch (fresh worktree that never committed, or already deleted):
+            # there is nothing to lose, so treat it as safe to clean up.
+            return True
+        merged = run_git(
+            self.repo_path, "branch", "--merged", target, "--list", branch, check=False
+        )
+        return bool(merged.stdout.strip())
 
     def list(self) -> list[str]:
         """Ticket ids with a live worktree."""
-        listing = run_git(self.repo_path, "worktree", "list", "--porcelain").stdout
         out: list[str] = []
-        root = str(self.root)
-        for block in listing.split("\n\n"):
-            for line in block.splitlines():
-                if line.startswith("worktree ") and line[9:].startswith(root):
-                    rel = line[9:][len(root) :].strip("/")
-                    if rel:
-                        out.append(rel)
+        for path in _registered_paths(self.repo_path):
+            # ``is_relative_to`` is the containment test the prefix comparison was
+            # imitating: "/root/my-worktrees2/x".startswith("/root/my-worktrees") is
+            # true and put a foreign directory in the list.
+            if path != self.root and path.is_relative_to(self.root):
+                out.append(str(path.relative_to(self.root)))
         return sorted(out)
 
     def stash_into(self, ticket_id: str, target: Path) -> bool:

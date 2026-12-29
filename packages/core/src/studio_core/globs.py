@@ -67,8 +67,14 @@ def _translate(glob: str) -> re.Pattern[str]:
         out.append(re.escape(ch))
         i += 1
     pattern = "".join(out)
-    # A bare directory glob (``docs``) should also match everything beneath it.
-    if not glob.endswith("**") and not glob.endswith("*"):
+    # A bare directory glob (``docs``) should also match everything beneath it, because
+    # gitignore treats a directory match as covering its contents. That inference only
+    # holds when the final segment is a literal name: ``docs/*.md`` names *files*, and
+    # appending "and everything beneath" made it match ``docs/a.md/x``, a path inside a
+    # file. Over-matching here misroutes lanes and over-seals files, so the suffix is
+    # attached only when there is no wildcard in the last segment to contradict it.
+    last_segment = glob.rsplit(_PATH_SEP, 1)[-1]
+    if not any(ch in last_segment for ch in "*?["):
         pattern = pattern + "(?:/.*)?"
     return re.compile(f"^{pattern}$")
 

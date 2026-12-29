@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.config import Settings, load_settings
 from studio_core.enums import TicketState
 from studio_db import Database, Repository
-from studio_integrity.audit import Ledger
+from studio_integrity.audit import Ledger, Verification, verify_chain_of_record
 from studio_orchestrator.tickets import TicketService
 
 app = typer.Typer(
@@ -263,17 +263,32 @@ def ticket_move(
 
 @audit_app.command("verify")
 def audit_verify(config: str | None = typer.Option(None, "--config", "-c")) -> None:
-    """Recompute the audit chain. Exits non-zero if it does not verify."""
+    """Verify the ledger against its anchors. Exits non-zero if it does not verify.
+
+    Uses the anchor-checking path rather than a bare chain walk. A chain walk only asks
+    whether the stored rows agree with each other, which a truncation survives, so it
+    cannot answer the question an operator is actually asking. An unconfigured signing
+    key is a failure here for the same reason: the check did not happen.
+    """
     settings = _settings(config)
 
-    async def _verify(session: Any) -> tuple[bool, int | None]:
-        return await Ledger(session).verify()
+    async def _verify(session: Any) -> Verification:
+        return await verify_chain_of_record(
+            session,
+            secret=settings.audit_chain_key_bytes(),
+            anchor_dir=settings.anchor_path(),
+        )
 
-    ok, bad_seq = _run(_with_session(settings, _verify))
-    if ok:
-        console.print("[green]audit chain verified[/green]")
+    result = _run(_with_session(settings, _verify))
+    if result.ok:
+        # `anchored` is stated explicitly: "internally consistent" and "provably not
+        # truncated" are different claims, and the operator should know which one won.
+        suffix = "against an anchor" if result.anchored else "with no anchor to check"
+        console.print(f"[green]audit chain verified[/green] ({suffix})")
         return
-    err_console.print(f"[red]audit chain broken at seq {bad_seq}[/red]")
+    if result.first_bad_seq is not None:
+        err_console.print(f"[red]audit chain broken at seq {result.first_bad_seq}[/red]")
+    err_console.print(f"[red]audit chain unverified:[/red] {result.detail}")
     raise typer.Exit(code=1)
 
 

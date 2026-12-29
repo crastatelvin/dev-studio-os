@@ -68,6 +68,33 @@ class TestCredentialResolution:
         assert excinfo.value.code == "studio.provider"
         assert "STUDIO_ABSENT_KEY" in str(excinfo.value)
 
+    def test_committed_config_declares_no_credential_file(self) -> None:
+        """A personal key path must never be committed.
+
+        The config once shipped ``api_key_file: "~/.dsh/.credentials.yaml"``, which named
+        one developer's home directory in a public repository. Worse, the loader used to
+        read that file as opaque text and send the whole document -- every vendor's key
+        in it -- as a bearer token. Parsing is fixed, but a checked-in path is still a
+        disclosure of where a credential lives on someone's machine, so the config must
+        name an environment variable and nothing else.
+        """
+        settings = load_settings()
+        offenders = [name for name, spec in settings.providers.items() if spec.api_key_file]
+        assert not offenders, f"committed config names a credential file for: {offenders}"
+
+    def test_a_structured_credential_file_is_refused_without_a_declared_key(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """A YAML document is not a key: refuse rather than send its bytes upstream."""
+        keyfile = tmp_path / "credentials.yaml"
+        keyfile.write_text("freepi:\n  key: secret-one\nother:\n  key: secret-two\n")
+        spec = ProviderSpec(base_url="https://example.test/v1", api_key_file=str(keyfile))
+        monkeypatch.delenv("STUDIO_TEST_KEY", raising=False)
+        with pytest.raises(ProviderError) as excinfo:
+            resolve_credential(spec)
+        # The message must point at the fix, not merely report a failure.
+        assert "api_key_file_key" in str(excinfo.value)
+
 
 class TestProviderResolution:
     def test_model_names_provider_directly(self, settings: Settings) -> None:

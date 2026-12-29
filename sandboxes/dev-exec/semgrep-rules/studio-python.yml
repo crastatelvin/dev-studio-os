@@ -1,0 +1,180 @@
+# Offline Semgrep ruleset for the Dev Studio sandbox (DS-04: zero network).
+#
+# Why this file exists rather than `--config=auto`: `auto` resolves rulesets from the
+# Semgrep registry on every scan, so inside a `--network none` container it either hangs
+# until the timeout or fails outright -- a gate that is permanently red teaches people
+# to skip it. These rules travel inside the image, so a scan needs no network at all.
+#
+# Scope: the failure modes this codebase actually has, not general-purpose coverage.
+# Each rule names the concrete way the studio can be compromised or wedged.
+
+rules:
+  - id: studio.python.shell-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      subprocess with shell=True re-parses the command through /bin/sh, so any
+      interpolated value becomes shell syntax. A repository name or ticket title
+      reaching this call is command injection. Pass an argument list instead.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$FUNC(..., shell=True, ...)
+          - pattern: subprocess.$FUNC(..., shell=$TRUE, ...)
+      - pattern-not-inside: subprocess.$FUNC("...", shell=True, ...)
+    metadata:
+      category: security
+      cwe: "CWE-78: OS Command Injection"
+      confidence: MEDIUM
+
+  - id: studio.python.os-system
+    languages: [python]
+    severity: ERROR
+    message: >-
+      os.system() always runs through a shell. Use subprocess with a list of
+      arguments so a quote in the data cannot become a command.
+    pattern: os.system(...)
+    metadata:
+      category: security
+      cwe: "CWE-78: OS Command Injection"
+
+  - id: studio.python.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      eval()/exec() on data that crossed a trust boundary (an LLM response, a
+      repository file, a ticket body) is arbitrary code execution. Parse the value
+      instead: ast.literal_eval for literals, json.loads for JSON.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+    metadata:
+      category: security
+      cwe: "CWE-95: Code Injection"
+
+  - id: studio.python.yaml-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load() without SafeLoader can construct arbitrary Python objects from the
+      document. Credentials files are YAML, so this is on the path of every provider
+      call. Use yaml.safe_load() or Loader=yaml.SafeLoader.
+    patterns:
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+      - pattern-either:
+          - pattern: yaml.load(...)
+          - pattern: yaml.unsafe_load(...)
+    metadata:
+      category: security
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+
+  - id: studio.python.pickle-untrusted
+    languages: [python]
+    severity: ERROR
+    message: >-
+      pickle deserializes executable code. A blob read back from disk or a queue is
+      an untrusted document unless its digest was verified first. Prefer JSON.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+    metadata:
+      category: security
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+
+  - id: studio.python.symlink-traversal
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Resolving a path that came from outside and then opening it follows symlinks
+      out of the worktree. Verify the resolved path stays inside the expected root
+      before reading or writing.
+    patterns:
+      - pattern-either:
+          - pattern: os.path.realpath(...)
+          - pattern: Path(...).resolve()
+      - pattern-not-inside: |
+          if ...:
+              ...
+    metadata:
+      category: security
+      confidence: LOW
+
+  - id: studio.python.tempfile-mktemp
+    languages: [python]
+    severity: ERROR
+    message: >-
+      tempfile.mktemp() returns a name without creating the file, so another process
+      can claim it between the call and the open (CWE-377). Use NamedTemporaryFile
+      or mkstemp, which create the file atomically.
+    pattern: tempfile.mktemp(...)
+    metadata:
+      category: security
+      cwe: "CWE-377: Insecure Temporary File"
+
+  - id: studio.python.hardcoded-secret
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A literal credential in source is a leaked credential: it lands in git history,
+      in the image layer, and in every log that prints the config. Read it from the
+      environment or a credential file.
+    patterns:
+      - pattern-either:
+          - pattern: $VAR = $VALUE
+          - pattern: "$VAR: str = $VALUE"
+      - metavariable-pattern:
+          metavariable: $VALUE
+          language: generic
+          patterns:
+            - pattern-regex: ^["'][A-Za-z0-9_\-+/=]{16,}["']$
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: (?i).*(api_?key|secret|token|password|passwd|credential|private_?key).*
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: ^(?!.*(example|placeholder|dummy|redacted)).*$
+    metadata:
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  - id: studio.python.request-no-timeout
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A request without a timeout blocks a worker forever when the peer accepts the
+      connection and then stops responding. Every outbound call needs a timeout.
+    patterns:
+      - pattern-either:
+          - pattern: requests.$METHOD(...)
+          - pattern: httpx.$METHOD(...)
+      - pattern-not: requests.$METHOD(..., timeout=..., ...)
+      - pattern-not: httpx.$METHOD(..., timeout=..., ...)
+    metadata:
+      category: reliability
+
+  - id: studio.python.broad-except-pass
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A bare `except: pass` swallows the failure that a gate or a transition guard
+      exists to report. Catch the specific exception and either handle it or record
+      it; silence turns a real error into a green check.
+    pattern: |
+      try:
+          ...
+      except $E:
+          pass
+    metadata:
+      category: correctness
+
+  - id: studio.python.assert-for-control-flow
+    languages: [python]
+    severity: WARNING
+    message: >-
+      assert is stripped under `python -O`. An invariant enforced only by an assert
+      disappears in optimized mode; raise explicitly so the check cannot be removed
+      by a runtime flag.
+    pattern-either:
+      - pattern: assert ... , $MSG
+    metadata:
+      category: correctness

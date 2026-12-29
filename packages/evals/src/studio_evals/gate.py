@@ -9,7 +9,6 @@ judgement belongs to the state machine and the human gate.
 from __future__ import annotations
 
 import asyncio
-import shlex
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -290,44 +289,17 @@ def default_python_specs(
 
     Ordering is a cost decision: lint costs about a second, acceptance tests can cost
     minutes, so a broken import should never be discovered by the slowest check.
+
+    This must not carry its own copy of the check list. It previously did, and the two
+    copies had already drifted -- this one quoted its paths and emitted ``-v`` to
+    gitleaks, the other did neither -- so a ticket's gate depended on which function
+    the caller happened to import. :func:`studio_evals.checks.python_checkset` is the
+    definition; this is the list-of-specs view of it, kept because callers want specs.
     """
-    return [
-        CheckSpec(
-            kind=CheckKind.SECRETS,
-            name="gitleaks",
-            command="gitleaks detect --no-git --redact --source . -v",
-            timeout_s=120.0,
-        ),
-        CheckSpec(
-            kind=CheckKind.LINT,
-            name="ruff",
-            command="ruff check . && ruff format --check .",
-            timeout_s=120.0,
-        ),
-        CheckSpec(
-            kind=CheckKind.TYPECHECK,
-            name="mypy",
-            command="mypy . --ignore-missing-imports",
-            timeout_s=180.0,
-        ),
-        CheckSpec(
-            kind=CheckKind.UNIT,
-            name="pytest-unit",
-            command=f"python -m pytest {shlex.quote(unit_path)} -q --no-header",
-            timeout_s=timeout_s,
-        ),
-        CheckSpec(
-            kind=CheckKind.ACCEPTANCE,
-            name="pytest-acceptance",
-            command=(
-                f"python -m pytest {shlex.quote(acceptance_path)} -q --no-header -p no:randomly"
-            ),
-            timeout_s=timeout_s,
-        ),
-        CheckSpec(
-            kind=CheckKind.SAST,
-            name="bandit",
-            command="bandit -q -r . -x tests,./.venv",
-            timeout_s=180.0,
-        ),
-    ]
+    from studio_evals.checks import python_checkset
+
+    return python_checkset(
+        unit_path=unit_path,
+        acceptance_path=acceptance_path,
+        timeout_s=timeout_s,
+    ).specs
