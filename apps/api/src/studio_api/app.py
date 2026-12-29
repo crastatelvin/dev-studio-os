@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from studio_core.config import Settings, load_settings
 from studio_core.errors import StudioError
+from studio_core.tracing import setup_tracing, shutdown_tracing
 from studio_db import Database
 
 from studio_api import __version__
@@ -83,6 +84,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if problems:
         raise RuntimeError("configuration violates invariants: " + "; ".join(problems))
 
+    setup_tracing()
+
     database = getattr(app.state, "database", None) or Database(str(settings.db_url))
     # mkdir is a blocking syscall; in a lifespan it would stall the event loop that is
     # about to serve requests, so it goes to a worker thread.
@@ -94,6 +97,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await database.close()
+        shutdown_tracing()
 
 
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
