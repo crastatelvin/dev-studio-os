@@ -358,3 +358,52 @@ class TestParsing:
         )
         apply_patch(repo, parse_unified_patch(diff), allowed_paths=ALLOWED)
         assert "a + b + 0" in (repo / "src" / "app.py").read_text()
+
+    def test_unified_hunk_deleting_line_starting_with_minus_minus_applies(
+        self, repo: Path
+    ) -> None:
+        # Seed the file with a line that literally starts with "-- ", then remove it.
+        (repo / "src" / "app.py").write_text(
+            "def add(a, b):\n    -- note\n    return a + b\n"
+        )
+        diff = (
+            "--- a/src/app.py\n"
+            "+++ b/src/app.py\n"
+            "@@ -1,3 +1,2 @@\n"
+            " def add(a, b):\n"
+            "-    -- note\n"
+            "     return a + b\n"
+        )
+        apply_patch(repo, parse_unified_patch(diff), allowed_paths=ALLOWED)
+        assert "-- note" not in (repo / "src" / "app.py").read_text()
+        assert "return a + b" in (repo / "src" / "app.py").read_text()
+
+    def test_duplicate_path_patches_chain_instead_of_overwrite(self, repo: Path) -> None:
+        # Two patches targeting the same path must chain: the second replaces on top of
+        # the first's result, not on the original file content read from disk.
+        first = _hunk("X = 1\n", "X = 2\n")
+        second = _hunk("X = 2\n", "X = 3\n")
+        result = apply_patch(
+            repo,
+            [
+                FilePatch(path="src/other.py", unified=first),
+                FilePatch(path="src/other.py", unified=second),
+            ],
+            allowed_paths=ALLOWED,
+        )
+        # The file is written once per patch (chained), so it appears twice.
+        assert result.written == ("src/other.py", "src/other.py")
+        assert (repo / "src" / "other.py").read_text() == "X = 3\n"
+
+    def test_dangling_symlink_is_not_written_through(self, repo: Path) -> None:
+        # A dangling symlink points outside the worktree; it must be refused rather
+        # than treated as a missing file and written through.
+        link = repo / "src" / "link.py"
+        link.symlink_to("/tmp/does-not-exist-target.py")
+        with pytest.raises(PathNotAllowed):
+            apply_patch(
+                repo,
+                [FilePatch(path="src/link.py", unified="+P = 1\n", create=True)],
+                allowed_paths=ALLOWED,
+            )
+        assert not link.exists(), "no file may be created through a dangling symlink"

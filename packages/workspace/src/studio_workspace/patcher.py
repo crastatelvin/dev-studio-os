@@ -335,14 +335,23 @@ def apply_patch(
 
     diff_lines = 0
     planned: list[tuple[FilePatch, str, str | None]] = []
+    # ``current`` holds the latest in-memory content for each path as patches are
+    # planned, so multiple patches to the same path chain instead of each one
+    # re-reading from disk and silently overwriting an earlier edit.
+    current: dict[str, str | None] = {}
     for patch, rel in zip(patches, rel_paths, strict=True):
         target = root / rel
-        existing = _read_existing(target, rel)
+        if rel in current:
+            existing = current[rel]
+        else:
+            existing = _read_existing(target, rel)
+            current[rel] = existing
         if patch.delete:
             if existing is None:
                 raise ConflictError(f"cannot delete missing file: {rel}")
             planned.append((patch, rel, None))
             diff_lines += len(existing.splitlines())
+            current[rel] = None
             continue
 
         if patch.unified is not None:
@@ -367,6 +376,7 @@ def apply_patch(
 
         _syntax_check(rel, new_text)
         planned.append((patch, rel, new_text))
+        current[rel] = new_text
 
     if diff_lines > max_diff_lines:
         raise PatchTooLarge(
@@ -408,9 +418,16 @@ def apply_patch(
 
 
 def _read_existing(target: Path, rel: str) -> str | None:
+    # Check is_symlink() BEFORE exists(): a dangling symlink points outside the
+    # worktree and exists() would be False (the target does not exist), so we would
+    # treat it as missing and then write through it. A symlinked directory is also
+    # refused — the traversal guard covers the parent dirs, but a file named by a
+    # symlink must never be followed either.
+    if target.is_symlink():
+        raise PathNotAllowed(f"target is a symlink and may not be followed: {rel}", path=rel)
     if not target.exists():
         return None
-    if target.is_symlink() or not target.is_file():
+    if not target.is_file():
         raise PathNotAllowed(f"target is not a regular file: {rel}", path=rel)
     try:
         return target.read_text(encoding="utf-8")
@@ -438,9 +455,38 @@ def parse_unified_patch(text: str) -> list[FilePatch]:
         new = lines[i + 1][4:].strip().split("\t")[0]
         i += 2
         body: list[str] = []
-        while i < len(lines) and not lines[i].startswith("--- "):
-            body.append(lines[i])
-            i += 1
+        i2 = i
+        # Collect all hunks for this file. Each hunk starts with an ``@@ ... @@``
+        # header; old_count/new_count tell us exactly how many removal/context and
+        # addition/context lines belong to it, so a line that happens to start with
+        # ``--- `` inside hunk content (e.g. deleting ``-- note``) is never mistaken
+        # for a new file header.
+        while i2 < len(lines):
+            m = _HUNK_HEADER.match(lines[i2].rstrip("\n"))
+            if not m:
+                break
+            old_count = int(m.group(2) or "1")
+            new_count = int(m.group(4) or "1")
+            body.append(lines[i2])
+            i2 += 1
+            consumed_old = 0
+            consumed_new = 0
+            while i2 < len(lines) and (
+                consumed_old < old_count or consumed_new < new_count
+            ):
+                raw = lines[i2]
+                marker = raw[0] if raw else ""
+                if marker == "\\":
+                    body.append(raw)
+                    i2 += 1
+                    continue
+                if marker in (" ", "-"):
+                    consumed_old += 1
+                if marker in (" ", "+"):
+                    consumed_new += 1
+                body.append(raw)
+                i2 += 1
+        i = i2
         path = new if new != "/dev/null" else old
         create = old == "/dev/null"
         delete = new == "/dev/null"
