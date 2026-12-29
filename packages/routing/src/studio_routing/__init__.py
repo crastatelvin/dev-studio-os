@@ -8,6 +8,11 @@ from studio_routing.router import (
     ModelRouter,
     MockLLMProvider,
 )
+from studio_routing.mcp_registry import (
+    McpTool,
+    McpRegistry,
+    McpRegistryError,
+)
 
 __version__ = "0.0.1"
 
@@ -18,4 +23,7 @@ __all__ = [
     "RouterState",
     "ModelRouter",
     "MockLLMProvider",
+    "McpTool",
+    "McpRegistry",
+    "McpRegistryError",
 ]
