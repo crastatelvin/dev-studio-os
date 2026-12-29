@@ -12,12 +12,12 @@
 | Phase | Task Range | Done | Total | % Complete | Status | Target Tag |
 | --- | --- | :---: | :---: | :---: | --- | --- |
 | **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `8` | `8` | `100%` | ✅ Complete | `v0.0.1-init` |
-| **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `0` | `14` | `0%` | 🟡 In Progress | `v0.1.0-core-guards` |
+| **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`8`** | **`64`** | **`13%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`22`** | **`64`** | **`34%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -37,20 +37,20 @@
 
 ## 2. Phase 1 — Core DB, Worktrees, Sealed Tests & Integrity Guard
 
-- [ ] **`D-1.1` `packages/core`** (enums, errors, config invariant check, hash chain, OTel, `BlobStore`)
-- [ ] **`D-1.2` Dual-Dialect 9-Table DB & Alembic** (SQLite WAL + Postgres portable DDL; upgrade/downgrade/upgrade clean)
-- [ ] **`D-1.3` DB Repositories** (transactional `path_locks`, atomic cost increment, append-only `audit_ledger` w/ 20-writer concurrency test)
+- [x] **`D-1.1` `packages/core`** (enums, errors, config invariant check, hash chain, OTel, `BlobStore`)
+- [x] **`D-1.2` Dual-Dialect 9-Table DB & Alembic** (SQLite WAL + Postgres portable DDL; upgrade/downgrade/upgrade clean)
+- [x] **`D-1.3` DB Repositories** (transactional `path_locks`, atomic cost increment, append-only `audit_ledger` w/ 20-writer concurrency test)
 - [x] **`D-1.4` `git worktree` Manager (`worktree.py`)** (3 parallel disjoint worktrees, symlink/dirty guards, cleanup)
 - [x] **`D-1.5` Diff-First Patch Engine (`patcher.py`)** (`apply_diff`, `allowed_paths`, sealed-path block, `<= 500 LOC`, AST syntax pre-check)
-- [ ] **`D-1.6` Tree-sitter AST Repo Map (`ast_map.py`)** (`AGENTS.md` / `CLAUDE.md` / ADR loader, `< 200ms` deterministic map)
-- [ ] **`D-1.7` LSP Diagnostics Bridge (`lsp_diag.py`)** (pinpoint `{file, line, col, code, message}` JSON)
-- [ ] **`D-1.8` Sealed Test Tree Hasher (`seal.py`)** (canonical SHA-256 Merkle seal; 1-byte flip flagged)
-- [ ] **`D-1.9` AST Test-Tampering Detector (`tamper_detector.py`)** (skip/xfail/`.only`, early exit, assert drop, hardcoded literal, mock-SUT)
-- [ ] **`D-1.10` Machine Gate Sandbox Runner (`gate_runner.py`)** (`:ro` sealed mount, 7 checks, `error_hash` dedup)
-- [ ] **`D-1.11` Model Router & `Maker != Checker` Enforcer (`router.py`)** (Mock + LiteLLM, cross-family crash-on-boot, USD cap)
-- [ ] **`D-1.12` Role-Scoped MCP Tool Registry (`mcp_registry.py`)** (least-privilege matrix enforced)
-- [ ] **`D-1.13` Tamper Red-Team Suite (`tests/tamper_redteam/`)** (`8/8` scenarios blocked)
-- [ ] **`D-1.14` Tag `v0.1.0-core-guards`**
+- [x] **`D-1.6` Tree-sitter AST Repo Map (`ast_map.py`)** (`AGENTS.md` / `CLAUDE.md` / ADR loader, `< 200ms` deterministic map)
+- [x] **`D-1.7` LSP Diagnostics Bridge (`lsp_diag.py`)** (pinpoint `{file, line, col, code, message}` JSON)
+- [x] **`D-1.8` Sealed Test Tree Hasher (`seal.py`)** (canonical SHA-256 Merkle seal; 1-byte flip flagged)
+- [x] **`D-1.9` AST Test-Tampering Detector (`tamper_detector.py`)** (skip/xfail/`.only`, early exit, assert drop, hardcoded literal, mock-SUT)
+- [x] **`D-1.10` Machine Gate Sandbox Runner (`gate_runner.py`)** (`:ro` sealed mount, 7 checks, `error_hash` dedup)
+- [x] **`D-1.11` Model Router & `Maker != Checker` Enforcer (`router.py`)** (Mock + LiteLLM, cross-family crash-on-boot, USD cap)
+- [x] **`D-1.12` Role-Scoped MCP Tool Registry (`mcp_registry.py`)** (least-privilege matrix enforced)
+- [x] **`D-1.13` Tamper Red-Team Suite (`tests/tamper_redteam/`)** (`8/8` scenarios blocked)
+- [x] **`D-1.14` Tag `v0.1.0-core-guards`**
 - [ ] **🏁 Phase 1 Exit Gate:** `make check && make test-sandbox && make test-tamper` green
 
 ---
