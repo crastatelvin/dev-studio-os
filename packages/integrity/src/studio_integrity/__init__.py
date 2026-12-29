@@ -17,6 +17,14 @@ from studio_integrity.seal import (
     verify_seal,
     verify_seal_detailed,
 )
+from studio_integrity.tamper_detector import (
+    Finding as TamperFinding,
+    TamperScanResult,
+    TamperDetectorError,
+    scan_file,
+    scan_diff,
+    scan_directory,
+)
 
 __version__ = "0.0.1"
 
@@ -34,4 +42,10 @@ __all__ = [
     "compute_seal",
     "verify_seal",
     "verify_seal_detailed",
+    "TamperFinding",
+    "TamperScanResult",
+    "TamperDetectorError",
+    "scan_file",
+    "scan_diff",
+    "scan_directory",
 ]
