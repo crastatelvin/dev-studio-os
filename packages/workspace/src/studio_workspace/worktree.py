@@ -46,6 +46,18 @@ class Worktree:
     def numstat(self) -> tuple[int, int]:
         return numstat(self.path, self.base_commit)
 
+    def diff_stats(self) -> dict[str, object]:
+        """Changed files, additions, deletions, total LOC vs base."""
+        files = self.changed_files()
+        added, deleted = self.numstat()
+        return {
+            "files": files,
+            "file_count": len(files),
+            "additions": added,
+            "deletions": deleted,
+            "total_loc": added + deleted,
+        }
+
     def head(self) -> str:
         return rev_parse(self.path)
 
@@ -98,6 +110,12 @@ class WorktreeManager:
         worktree is returned. A restart mid-build must not orphan a half-finished
         checkout.
         """
+        # Guard against dirty base repo.
+        if not is_clean(self.repo_path):
+            raise ConflictError(
+                "base repository is dirty; clean it before creating worktrees",
+                repo_path=str(self.repo_path),
+            )
         path = worktree_path(self.root, ticket_id)
         branch = branch_name(ticket_id)
         base = base_commit or rev_parse(self.repo_path, default_branch(self.repo_path))
@@ -120,6 +138,14 @@ class WorktreeManager:
             raise ConflictError(
                 f"worktree path already exists and is not registered with git: {path} "
                 f"(remove it by hand if it is debris from an interrupted run)",
+                ticket_id=ticket_id,
+            )
+
+        # Guard: path must be under root (no symlink escapes).
+        resolved = path.resolve()
+        if not resolved.is_relative_to(self.root):
+            raise ConflictError(
+                f"worktree path escapes root: {path}",
                 ticket_id=ticket_id,
             )
 
@@ -154,6 +180,8 @@ class WorktreeManager:
     def get(self, ticket_id: str) -> Worktree | None:
         """Return the worktree if it is registered with git, else ``None``."""
         path = worktree_path(self.root, ticket_id)
+        if not path.resolve().is_relative_to(self.root):
+            return None
         if path.resolve() not in _registered_paths(self.repo_path):
             return None
         base_file = self.root / f".{ticket_id}.base"
@@ -189,6 +217,8 @@ class WorktreeManager:
         ``delete_branch=False`` is an explicit request to keep it regardless.
         """
         path = worktree_path(self.root, ticket_id)
+        if not path.resolve().is_relative_to(self.root):
+            return
         branch = branch_name(ticket_id)
         merged = self._is_merged(branch)
         run_git(self.repo_path, "worktree", "remove", "--force", str(path), check=False)
@@ -197,6 +227,9 @@ class WorktreeManager:
         run_git(self.repo_path, "worktree", "prune", check=False)
         if delete_branch and merged:
             run_git(self.repo_path, "branch", "-D", branch, check=False)
+        base_file = self.root / f".{ticket_id}.base"
+        if base_file.exists():
+            base_file.unlink(missing_ok=True)
 
     def _is_merged(self, branch: str) -> bool:
         """True when ``branch`` is reachable from the default branch.
@@ -240,6 +273,10 @@ class WorktreeManager:
 
     def is_clean(self, ticket_id: str) -> bool:
         return is_clean(self.require(ticket_id).path)
+
+    def cleanup_worktree(self, ticket_id: str, *, delete_branch: bool = False) -> None:
+        """Tear down a worktree; keeps branch by default (plan API)."""
+        self.remove(ticket_id, delete_branch=delete_branch)
 
 
 __all__ = [
