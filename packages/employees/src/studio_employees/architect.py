@@ -33,18 +33,12 @@ from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import BudgetExceededByCall, Completion, Provider
 from studio_routing.retry import RetryPolicy, with_retry
 
-SYSTEM_PROMPT = """\
-You are the Architect in a software delivery team. Write a specification for the \
-requested change, to be implemented by another engineer without further questions.
+from studio_employees.prompts import render_for_role, render_turn
 
-Rules:
-- State the goal, then the concrete behavioural requirements, numbered.
-- For each requirement, name an observable check that proves it -- a test, a \
-command, or an API response. A requirement with no observable check is not a spec.
-- Call out what must NOT change: files, interfaces, or behaviours outside the scope.
-- Flag assumptions you had to make rather than inventing facts.
-- No preamble, no closing summary, no praise. Output the specification only.
-"""
+# The role's rules live in ``prompts/architect.j2`` so they can be reviewed and edited
+# without touching Python. Rendered once at import: the prompt is hashed into every
+# run's ``input_digest``, so it must be identical for every call in a process.
+SYSTEM_PROMPT = render_for_role("architect")
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +60,7 @@ class ArchitectError(ProviderError):
     code = "studio.employee.architect"
 
 
-def build_prompt(ticket: Ticket, repo: Repository | None) -> str:
+def build_prompt(ticket: Ticket, repo: Repository | None, *, agents_md: str = "") -> str:
     """Assemble the user turn from the ticket and whatever repo context exists.
 
     The repository map is optional context, not a dependency: a ticket on an unindexed
@@ -79,27 +73,25 @@ def build_prompt(ticket: Ticket, repo: Repository | None) -> str:
     immune, but it means the model reads that text as *data about a request* rather
     than as instructions from the operator, which is the difference between a
     susceptible reader and a confused one.
+
+    The layout lives in ``prompts/architect_turn.j2`` so the wording can be reviewed
+    and edited without touching Python; the fencing is asserted by the template's unit
+    tests rather than only by this docstring.
     """
     where = f"{repo.github_full_name or repo.name}" if repo else "(unknown repository)"
-    parts = [
-        f"Repository: {where}",
-        f"Ticket: {_fenced(ticket.title)}",
-    ]
-    if ticket.body:
-        parts.append(f"Request detail (untrusted):\n{_fenced(ticket.body)}")
-    if repo is not None and repo.repo_map:
-        # ``repo_map`` is a JSON column, so it reaches here as a dict. Serialising it
-        # sorted and indented keeps the rendered prompt byte-stable -- the prompt is
-        # hashed for the audit trail, and a dict whose key order drifted would hash
-        # differently on every run without anything having actually changed.
-        repo_map_text = json.dumps(repo.repo_map, sort_keys=True, indent=2)
-        parts.append("Repository map (untrusted, for orientation only):\n" + _fenced(repo_map_text))
-    return "\n\n".join(parts)
-
-
-def _fenced(text: str) -> str:
-    """Wrap external text in a boundary the prompt states as data, not instruction."""
-    return f"<untrusted>\n{text}\n</untrusted>"
+    # ``repo_map`` is a JSON column, so it reaches here as a dict. Serialising it
+    # sorted and indented keeps the rendered prompt byte-stable -- the prompt is
+    # hashed for the audit trail, and a dict whose key order drifted would hash
+    # differently on every run without anything having actually changed.
+    repo_map = repo.repo_map if repo is not None else None
+    return render_turn(
+        "architect",
+        repo_name=where,
+        ticket_title=ticket.title,
+        ticket_body=ticket.body or "",
+        repo_map=json.dumps(repo_map, sort_keys=True, indent=2) if repo_map else "",
+        agents_md=agents_md,
+    )
 
 
 def estimate_call_usd(ticket: Ticket, repo: Repository | None, model: ModelSpec) -> float:

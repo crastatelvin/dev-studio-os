@@ -3,7 +3,13 @@ name = "studio-employees"
 version = "0.0.1"
 description = "Dev Studio OS — employees package"
 requires-python = ">=3.12"
-dependencies = ["studio-core", "studio-db", "studio-routing"]
+dependencies = [
+    "studio-core",
+    "studio-db",
+    "studio-routing",
+    "jinja2>=3.1",
+    "pydantic>=2.9",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -11,3 +17,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/studio_employees"]
+
+# Non-Python assets must ship in the wheel: the role prompts are loaded from disk
+# at runtime, and a wheel built without them raises PromptError on the first run.
+[tool.hatch.build.targets.wheel.force-include]
+"src/studio_employees/prompts" = "studio_employees/prompts"

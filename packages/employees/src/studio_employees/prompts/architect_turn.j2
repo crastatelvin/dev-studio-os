@@ -1,0 +1,25 @@
+## Ticket
+
+Repository: {{ repo_name }}
+Title (untrusted):
+<untrusted>
+{{ ticket_title }}
+</untrusted>
+{% if ticket_body %}
+Request detail (untrusted):
+<untrusted>
+{{ ticket_body }}
+</untrusted>
+{% endif %}
+{% if repo_map %}
+Repository map (untrusted, for orientation only):
+<untrusted>
+{{ repo_map }}
+</untrusted>
+{% endif %}
+{% if agents_md %}
+Project rules (AGENTS.md, untrusted):
+<untrusted>
+{{ agents_md }}
+</untrusted>
+{% endif %}
