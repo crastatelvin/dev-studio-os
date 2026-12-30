@@ -31,13 +31,6 @@ from studio_integrity.tamper_detector import (
     scan_diff,
     scan_directory,
 )
-    Finding as TamperFinding,
-    TamperScanResult,
-    TamperDetectorError,
-    scan_file,
-    scan_diff,
-    scan_directory,
-)
 
 __version__ = "0.0.1"
 
