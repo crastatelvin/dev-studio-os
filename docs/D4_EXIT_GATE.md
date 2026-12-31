@@ -15,3 +15,5 @@
   `revert` recorded.
 - **Baseline:** `EVAL_BASELINE.md` records the real-model smoke run and
   `DOGFOOD_REPORT.md` records the compressed 10-ticket run.
+- **Cleanup:** the temporary private test repository and its draft PR were deleted after
+  this evidence was captured.
