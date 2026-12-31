@@ -15,9 +15,9 @@
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `12` | `12` | `100%` | ✅ Complete | `v0.3.0-cockpit` |
-| **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
+| **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `1` | `10` | `10%` | 🟡 In Progress | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`46`** | **`64`** | **`72%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`47`** | **`64`** | **`73%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -93,7 +93,7 @@
 
 ## 5. Phase 4 — GitHub Integration, Golden Evals, DORA & Hardening
 
-- [ ] **`D-4.1` Least-Privilege GitHub App / PAT Bridge** (Draft PR only; direct push to `main` verified blocked!)
+- [x] **`D-4.1` Least-Privilege GitHub App / PAT Bridge** (Draft PR only; direct push to `main` verified blocked!)
 - [ ] **`D-4.2` HMAC-Verified Webhooks (`POST /webhooks/github`)** (401 on bad sig; issue ingest; revert → `eval_cases` candidate)
 - [ ] **`D-4.3` Private Golden Ticket Eval Harness (`packages/evals/`)** (`Pass@1`, tamper rate, `$/PR`, Pareto comparison)
 - [ ] **`D-4.4` Graduated `L0..L3` Trust Promotion Rules** (suggests promotion after clean threshold; `L0` permanently locked)
