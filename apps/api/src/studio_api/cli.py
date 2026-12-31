@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
@@ -343,6 +344,49 @@ class ScriptedProvider:
                 return role
         return "architect"
 
+    @staticmethod
+    def fill(text: str, system: str) -> str:
+        """Substitute the evidence placeholders a scripted answer may cite.
+
+        The reviewer must cite the diff digest the prompt named, and the Scribe must
+        quote the gate rows it was handed -- so a script cannot hardcode either. It
+        names the placeholder and the provider reads the value from the prompt.
+        """
+        if '"{{gate_checks}}"' in text:
+            rows = [
+                {
+                    "name": m.group("name").strip(),
+                    "status": m.group("status"),
+                    "exit_code": int(m.group("code")),
+                    "log_sha": m.group("sha"),
+                }
+                for m in re.finditer(
+                    r"^- (?P<name>[^:]+): status=(?P<status>\w+) "
+                    r"exit_code=(?P<code>-?\d+) log_sha=(?P<sha>\w+)",
+                    system,
+                    re.MULTILINE,
+                )
+            ]
+            text = text.replace('"{{gate_checks}}"', json.dumps(rows))
+        if '"{{diff_stats}}"' in text:
+            m = re.search(r"files_changed=(\d+) insertions=(\d+) deletions=(\d+)", system)
+            if m is not None:
+                stats = {
+                    "files_changed": int(m.group(1)),
+                    "insertions": int(m.group(2)),
+                    "deletions": int(m.group(3)),
+                }
+                text = text.replace('"{{diff_stats}}"', json.dumps(stats))
+        if '"{{base_commit}}"' in text:
+            m = re.search(r'"base_commit": "([^"]+)"', system)
+            if m is not None:
+                text = text.replace('"{{base_commit}}"', json.dumps(m.group(1)))
+        if '"{{diff_sha}}"' in text:
+            m = re.search(r'"reviewed_diff_sha": "([0-9a-f]{64})"', system)
+            if m is not None:
+                text = text.replace('"{{diff_sha}}"', json.dumps(m.group(1)))
+        return text
+
     async def complete(
         self, *, system: str, user: str, model: Any, max_usd: float | None = None
     ) -> Any:
@@ -351,7 +395,7 @@ class ScriptedProvider:
         role = self.role_for(system)
         if role not in self.answers:
             raise KeyError(f"no scripted answer for role {role!r}")
-        text = self.answers[role]
+        text = self.fill(self.answers[role], system)
         return Completion(
             text=text,
             model_id=model.model_id,
