@@ -14,10 +14,10 @@
 | **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `8` | `8` | `100%` | ✅ Complete | `v0.0.1-init` |
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
-| **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `3` | `12` | `25%` | 🟡 In Progress | `v0.3.0-cockpit` |
+| **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `4` | `12` | `33%` | 🟡 In Progress | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`37`** | **`64`** | **`58%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`38`** | **`64`** | **`59%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -78,7 +78,7 @@
 - [x] **`D-3.1` FastAPI REST v1, WS Hub & OpenAPI Codegen** (`schemathesis` contract green; `16ms` coalescing)
 - [x] **`D-3.2` Obsidian Design System (`packages/ui/`)** (Tailwind v4 `@theme`, `Geist` + `Mono`, `Motion`, `HoldToHalt`, `⌘K`)
 - [x] **`D-3.3` `apps/web` Shell & Live WS Store** (5 routes, keyboard shortcuts `⌘K/⌘⇧K/J/K/1/2/3`, `<250 KB` gzip)
-- [ ] **`D-3.4` Screen 1: Studio Flow Board (`/`)** (7-col Kanban, `WIP Review Load` meter, live `$/ticket`, path-lock badge)
+- [x] **`D-3.4` Screen 1: Studio Flow Board (`/`)** (7-col Kanban, `WIP Review Load` meter, live `$/ticket`, path-lock badge)
 - [ ] **`D-3.5` Screen 2: Spec-to-PR Review Cockpit (`/t/:id`)** (3-column spec, locked sealed-test diff viewer, evidence card, `<60s` mock review)
 - [ ] **`D-3.6` Screen 3: Escalation Inbox (`/inbox`)** (option pills `1/2/3`, AI rec, `TAMPER_ALERT` forensics, `J/K` triage)
 - [ ] **`D-3.7` Screen 4: Employees, Routing & Eval Lab (`/team`)** (`Builder != Reviewer` lock, `L0..L3` lanes, Pareto chart)
