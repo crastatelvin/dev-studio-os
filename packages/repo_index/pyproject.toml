@@ -3,7 +3,12 @@ name = "studio-repo_index"
 version = "0.0.1"
 description = "Dev Studio OS — repo_index package"
 requires-python = ">=3.12"
-dependencies = ["studio-core"]
+dependencies = [
+    "studio-core",
+    "tree-sitter>=0.25",
+    "tree-sitter-python>=0.23.1",
+    "tree-sitter-typescript>=0.23.2",
+]
 
 [build-system]
 requires = ["hatchling"]
