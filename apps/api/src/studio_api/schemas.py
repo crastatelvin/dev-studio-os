@@ -237,6 +237,21 @@ class TeamOut(BaseModel):
     lanes: list[LaneOut]
 
 
+class VisualDiffOut(BaseModel):
+    """Before/after screenshot evidence for a frontend ticket."""
+
+    id: str
+    ticket_id: str
+    before_url: str
+    after_url: str
+    diff_url: str | None
+    pixel_delta_percent: float
+    changed_pixels: int
+    total_pixels: int
+    width: int
+    height: int
+
+
 class GlobTrustOut(BaseModel):
     path_glob: str
     lane: str

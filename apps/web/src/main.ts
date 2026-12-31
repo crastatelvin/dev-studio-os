@@ -39,8 +39,8 @@ function render(root: HTMLElement, route: Route): void {
     void fetchTickets().then((tickets: TicketRow[]) => renderBoard(main, tickets));
   }
   if (route.name === "cockpit") {
-    void fetchCockpit(route.ticketId).then(({ ticket, stages, tamper }) =>
-      renderCockpit(main, ticket, stages, tamper),
+    void fetchCockpit(route.ticketId).then(({ ticket, stages, tamper, visual }) =>
+      renderCockpit(main, ticket, stages, tamper, visual),
     );
   }
   if (route.name === "inbox") {

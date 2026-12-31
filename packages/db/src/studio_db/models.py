@@ -346,6 +346,27 @@ class Escalation(Base, TimestampMixin):
     )
 
 
+class VisualDiff(Base, TimestampMixin):
+    """A before/after screenshot pair captured for a frontend ticket (D-4.6)."""
+
+    __tablename__ = "visual_diffs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    ticket_id: Mapped[str] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    before_blob: Mapped[str] = mapped_column(String(64), nullable=False)
+    after_blob: Mapped[str] = mapped_column(String(64), nullable=False)
+    diff_blob: Mapped[str | None] = mapped_column(String(64))
+    pixel_delta_percent: Mapped[float] = mapped_column(Numeric(8, 4), nullable=False, default=0)
+    changed_pixels: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_pixels: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    width: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    height: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    __table_args__ = (Index("ix_visual_diffs_ticket", "ticket_id"),)
+
+
 class EvalCase(Base, TimestampMixin):
     """A regression fixture captured from a real ticket or a post-merge revert (DS-10).
 

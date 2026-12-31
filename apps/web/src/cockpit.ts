@@ -28,6 +28,19 @@ export function isSealedPath(path: string): boolean {
   return SEALED_PREFIXES.some((p) => path.startsWith(p));
 }
 
+export interface VisualDiff {
+  readonly id: string;
+  readonly ticket_id: string;
+  readonly before_url: string;
+  readonly after_url: string;
+  readonly diff_url: string | null;
+  readonly pixel_delta_percent: number;
+  readonly changed_pixels: number;
+  readonly total_pixels: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface TamperRow {
   readonly id: string;
   readonly kind: string;
@@ -39,18 +52,55 @@ export async function fetchCockpit(ticketId: string): Promise<{
   ticket: TicketDetail | null;
   stages: StageRow[];
   tamper: TamperRow[];
+  visual: VisualDiff | null;
 }> {
-  const [t, s, e] = await Promise.all([
+  const [t, s, e, v] = await Promise.all([
     fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`),
     fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/stages`),
     fetch(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`),
+    fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/visual-diff`),
   ]);
   const escalations = e.ok ? ((await e.json()) as TamperRow[]) : [];
   return {
     ticket: t.ok ? ((await t.json()) as TicketDetail) : null,
     stages: s.ok ? ((await s.json()) as StageRow[]) : [],
     tamper: escalations.filter((row) => row.kind === "TAMPER"),
+    visual: v.ok ? ((await v.json()) as VisualDiff) : null,
   };
+}
+
+export function renderVisualDiff(visual: VisualDiff): HTMLElement {
+  const figure = document.createElement("figure");
+  figure.className = "visual-diff";
+  const stage = document.createElement("div");
+  stage.className = "visual-stage";
+  stage.style.aspectRatio = `${visual.width} / ${visual.height}`;
+  const before = document.createElement("img");
+  before.className = "visual-before";
+  before.src = visual.before_url;
+  before.alt = "Before screenshot";
+  const after = document.createElement("img");
+  after.className = "visual-after";
+  after.src = visual.after_url;
+  after.alt = "After screenshot";
+  after.style.clipPath = "inset(0 0 0 50%)";
+  stage.append(before, after);
+
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.value = "50";
+  slider.className = "visual-slider";
+  slider.setAttribute("aria-label", "Before and after slider position");
+  slider.addEventListener("input", () => {
+    after.style.clipPath = `inset(0 0 0 ${slider.value}%)`;
+  });
+
+  const caption = document.createElement("figcaption");
+  caption.textContent = `Visual diff: ${visual.pixel_delta_percent.toFixed(2)}% pixels changed (${visual.width}×${visual.height})`;
+  figure.append(stage, slider, caption);
+  return figure;
 }
 
 export function tamperEvidence(row: TamperRow): string[] {
@@ -65,6 +115,7 @@ export function renderCockpit(
   ticket: TicketDetail | null,
   stages: ReadonlyArray<StageRow>,
   tamper: ReadonlyArray<TamperRow> = [],
+  visual: VisualDiff | null = null,
 ): void {
   root.replaceChildren();
   if (ticket === null) {
@@ -133,6 +184,9 @@ export function renderCockpit(
     list.append(item);
   }
   evidence.append(evidenceHeading, cost, list);
+  if (visual !== null) {
+    evidence.append(renderVisualDiff(visual));
+  }
 
   const drawer = document.createElement("details");
   drawer.className = "trace-drawer";

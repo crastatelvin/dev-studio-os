@@ -103,6 +103,19 @@ export const TEAM = {
   ],
 };
 
+export const VISUAL_DIFF = {
+  id: "vd-1",
+  ticket_id: "ticket-1",
+  before_url: `/api/v1/blobs/${"a".repeat(64)}`,
+  after_url: `/api/v1/blobs/${"b".repeat(64)}`,
+  diff_url: `/api/v1/blobs/${"c".repeat(64)}`,
+  pixel_delta_percent: 4.25,
+  changed_pixels: 612,
+  total_pixels: 14400,
+  width: 1280,
+  height: 800,
+};
+
 export const EVALS = {
   suite: "golden",
   batch_id: "batch-1",
@@ -162,6 +175,15 @@ export async function mockStudio(page: Page): Promise<void> {
     if (path === "/api/v1/tickets") return json(TICKETS);
     if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
     if (path === "/api/v1/tickets/ticket-1/stages") return json(STAGES);
+    if (path === "/api/v1/tickets/ticket-1/visual-diff") return json(VISUAL_DIFF);
+    if (path.startsWith("/api/v1/blobs/")) {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">' +
+        '<rect width="320" height="180" fill="#11161d"/>' +
+        '<rect x="24" y="60" width="120" height="40" rx="8" fill="#6aa9ff"/>' +
+        "</svg>";
+      return route.fulfill({ status: 200, contentType: "image/svg+xml", body: svg });
+    }
     if (path === "/api/v1/escalations") {
       if (route.request().method() === "POST") return json({ ...ESCALATIONS[0], status: "answered" });
       const ticketId = url.searchParams.get("ticket_id");

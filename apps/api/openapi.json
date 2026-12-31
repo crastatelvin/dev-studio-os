@@ -1253,6 +1253,72 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VisualDiffOut": {
+        "description": "Before/after screenshot evidence for a frontend ticket.",
+        "properties": {
+          "after_url": {
+            "title": "After Url",
+            "type": "string"
+          },
+          "before_url": {
+            "title": "Before Url",
+            "type": "string"
+          },
+          "changed_pixels": {
+            "title": "Changed Pixels",
+            "type": "integer"
+          },
+          "diff_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff Url"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pixel_delta_percent": {
+            "title": "Pixel Delta Percent",
+            "type": "number"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "string"
+          },
+          "total_pixels": {
+            "title": "Total Pixels",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "ticket_id",
+          "before_url",
+          "after_url",
+          "diff_url",
+          "pixel_delta_percent",
+          "changed_pixels",
+          "total_pixels",
+          "width",
+          "height"
+        ],
+        "title": "VisualDiffOut",
+        "type": "object"
       }
     }
   },
@@ -1343,6 +1409,47 @@
         "summary": "Ticket History",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/v1/blobs/{digest}": {
+      "get": {
+        "description": "Serve one content-addressed blob, as text or image evidence.",
+        "operationId": "get_blob_api_v1_blobs__digest__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "digest",
+            "required": true,
+            "schema": {
+              "title": "Digest",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Blob",
+        "tags": [
+          "visual"
         ]
       }
     },
@@ -2236,6 +2343,49 @@
         ]
       }
     },
+    "/api/v1/tickets/{ticket_id}/visual-diff": {
+      "get": {
+        "description": "The newest captured before/after pair for this ticket, if any.",
+        "operationId": "get_visual_diff_api_v1_tickets__ticket_id__visual_diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisualDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visual Diff",
+        "tags": [
+          "visual"
+        ]
+      }
+    },
     "/audit/verify": {
       "get": {
         "description": "Verify the ledger against its anchors and report the first bad row, if any.\n\n``anchored`` is reported separately from ``ok`` on purpose: an internally\nconsistent chain that has never been checkpointed cannot prove it was not\ntruncated, and a caller that treats the two as the same thing is over-reading the\nresult.",
@@ -2316,6 +2466,47 @@
         "summary": "Ticket History",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/blobs/{digest}": {
+      "get": {
+        "description": "Serve one content-addressed blob, as text or image evidence.",
+        "operationId": "get_blob_blobs__digest__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "digest",
+            "required": true,
+            "schema": {
+              "title": "Digest",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Blob",
+        "tags": [
+          "visual"
         ]
       }
     },
@@ -3206,6 +3397,49 @@
         "summary": "Transition Ticket",
         "tags": [
           "tickets"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}/visual-diff": {
+      "get": {
+        "description": "The newest captured before/after pair for this ticket, if any.",
+        "operationId": "get_visual_diff_tickets__ticket_id__visual_diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisualDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visual Diff",
+        "tags": [
+          "visual"
         ]
       }
     },

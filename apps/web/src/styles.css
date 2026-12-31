@@ -43,3 +43,9 @@ body[data-connection="closed"]::after { content: "Reconnecting…"; position: fi
 .pareto-axis { fill: none; stroke: var(--muted); stroke-width: 1; }
 .pareto-point { fill: var(--accent); }
 .pareto-point.frontier { fill: #3ddc97; }
+.visual-diff { margin: 12px 0; padding: 0; }
+.visual-stage { position: relative; width: 100%; overflow: hidden; border-radius: 8px; border: 1px solid var(--edge); }
+.visual-stage img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.visual-after { position: absolute; inset: 0; }
+.visual-slider { width: 100%; margin-top: 8px; }
+.visual-diff figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }

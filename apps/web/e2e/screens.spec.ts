@@ -34,6 +34,17 @@ test.describe("five flagship screens", () => {
     await expect(page.locator(".column.diff")).toContainText("tests/acceptance/ is read-only");
     await expect(page.locator(".column.evidence")).toContainText("Spend: $0.4213 / $2.50");
     await expect(page.locator(".trace-drawer")).toContainText("in 4200 / out 1800 tok");
+    await expect(page.locator(".visual-diff")).toBeVisible();
+    await expect(page.locator(".visual-diff img")).toHaveCount(2);
+    await expect(page.locator(".visual-diff figcaption")).toContainText("4.25% pixels changed");
+    const slider = page.locator(".visual-slider");
+    await expect(slider).toBeVisible();
+    await slider.evaluate((el) => {
+      const input = el as HTMLInputElement;
+      input.value = "80";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(page.locator(".visual-after")).toHaveAttribute("style", /80%/);
   });
 
   test("Review Cockpit renders the diff-tamper warning banner", async ({ page }) => {

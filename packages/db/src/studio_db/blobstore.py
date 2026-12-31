@@ -127,6 +127,34 @@ class BlobStore:
         await session.flush()
         return digest
 
+    async def put_binary(
+        self,
+        session: AsyncSession,
+        data: bytes,
+        *,
+        media_type: str,
+        untrusted: bool = True,
+    ) -> str:
+        """Store binary bytes (for example PNG evidence) and its metadata row."""
+        digest = self.put_bytes(data, media_type=media_type)
+        existing = await session.scalar(select(Blob).where(Blob.sha256 == digest))
+        if existing is None:
+            session.add(
+                Blob(
+                    sha256=digest,
+                    size_bytes=len(data),
+                    media_type=media_type,
+                    backend="local",
+                    key=self.key_for(digest),
+                    ref_count=1,
+                    untrusted=untrusted,
+                )
+            )
+        else:
+            existing.ref_count += 1
+        await session.flush()
+        return digest
+
     async def get_text(self, session: AsyncSession, digest: str) -> str:
         """Read text back, refusing a digest with no metadata row.
 

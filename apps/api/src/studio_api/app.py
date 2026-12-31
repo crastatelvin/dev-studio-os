@@ -33,6 +33,7 @@ from studio_api.routes.stages import router as stages_router
 from studio_api.routes.team import router as team_router
 from studio_api.routes.tickets import router as tickets_router
 from studio_api.routes.trust import router as trust_router
+from studio_api.routes.visual import router as visual_router
 from studio_api.routes.webhooks import router as webhooks_router
 
 # Domain errors map to HTTP status once, here, rather than by every handler. The
@@ -134,6 +135,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(metrics_router)
     app.include_router(evals_router)
     app.include_router(trust_router)
+    app.include_router(visual_router)
     app.include_router(webhooks_router)
     # The versioned surface the cockpit and external clients target. The unprefixed
     # routes stay for the existing CLI/tests during the transition.
@@ -148,6 +150,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         metrics_router,
         evals_router,
         trust_router,
+        visual_router,
     ):
         app.include_router(versioned, prefix="/api/v1")
     _websocket_route(app)

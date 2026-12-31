@@ -21,6 +21,7 @@ from studio_db.models import (
     SpecClaim,
     StageRun,
     Ticket,
+    VisualDiff,
 )
 from studio_db.session import Database, sqlite_memory
 
@@ -47,6 +48,7 @@ __all__ = [
     "StageRun",
     "StatusGuardError",
     "Ticket",
+    "VisualDiff",
     "acquire_path_locks",
     "install_status_guard",
     "is_installed",
