@@ -16,6 +16,9 @@ export interface StageRow {
   readonly attempt: number;
   readonly outcome: string;
   readonly usd_cost: number | string;
+  readonly input_tokens: number;
+  readonly output_tokens: number;
+  readonly latency_ms: number;
 }
 
 const SEALED_PREFIXES = ["tests/acceptance/", "tests/golden/"];
@@ -76,6 +79,18 @@ export function renderCockpit(root: HTMLElement, ticket: TicketDetail | null, st
     list.append(item);
   }
   evidence.append(evidenceHeading, cost, list);
+
+  const drawer = document.createElement("details");
+  drawer.className = "trace-drawer";
+  const summary = document.createElement("summary");
+  summary.textContent = "Trace";
+  drawer.append(summary);
+  for (const stage of stages) {
+    const span = document.createElement("p");
+    span.textContent = `${stage.role} · attempt ${stage.attempt} · in ${stage.input_tokens} / out ${stage.output_tokens} tok · $${Number(stage.usd_cost).toFixed(4)} · ${stage.latency_ms} ms`;
+    drawer.append(span);
+  }
+  evidence.append(drawer);
 
   grid.append(spec, diff, evidence);
   root.append(grid);

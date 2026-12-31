@@ -3,6 +3,7 @@ import { fetchTickets, renderBoard, type TicketRow } from "./board";
 import { fetchCockpit, renderCockpit } from "./cockpit";
 import { answerEscalation, fetchEscalations, renderInbox } from "./inbox";
 import { fetchMetrics, renderMetrics, verifyChain } from "./metrics";
+import { openQuickJump } from "./quickjump";
 import { fetchTeam, renderTeam } from "./team";
 import { NAV, parseRoute, routePath, type Route } from "./router";
 import { bindShortcuts } from "./shortcuts";
@@ -78,7 +79,11 @@ export function start(): void {
   render(document.body, current);
   window.addEventListener("popstate", () => render(document.body, parseRoute(window.location.pathname)));
   bindShortcuts(window, {
-    "mod+k": () => navigate({ name: "board" }),
+    "mod+k": () => {
+      void fetchTickets().then((tickets) => {
+        openQuickJump(tickets, (t) => navigate({ name: "cockpit", ticketId: t.id }));
+      });
+    },
     "mod+shift+k": () => navigate({ name: "inbox" }),
     j: () => { inboxIndex += 1; },
     k: () => { inboxIndex = Math.max(0, inboxIndex - 1); },
