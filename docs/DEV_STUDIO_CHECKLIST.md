@@ -103,7 +103,7 @@
 - [x] **`D-4.8` Capped Real-Model Smoke Run (`<= $2.00`)** (3 real tickets; saved to `EVAL_BASELINE.md`; free-tier model failures documented)
 - [x] **`D-4.9` Full Security, Webhook Forgery & Issue Prompt-Injection Audit** (`100%` blocked)
 - [x] **`D-4.10` Tag `v0.4.0-github-evals`**
-- [ ] **🏁 Phase 4 Exit Gate:** Real Draft PR opened on test repo + revert webhook logged + eval baseline recorded
+- [x] **🏁 Phase 4 Exit Gate:** Real Draft PR opened on test repo + revert webhook logged + eval baseline recorded (`docs/D4_EXIT_GATE.md`)
 
 ---
 
