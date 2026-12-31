@@ -14,10 +14,10 @@
 | **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `8` | `8` | `100%` | ✅ Complete | `v0.0.1-init` |
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
-| **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `6` | `12` | `50%` | 🟡 In Progress | `v0.3.0-cockpit` |
+| **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `7` | `12` | `58%` | 🟡 In Progress | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`40`** | **`64`** | **`63%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`41`** | **`64`** | **`64%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -81,7 +81,7 @@
 - [x] **`D-3.4` Screen 1: Studio Flow Board (`/`)** (7-col Kanban, `WIP Review Load` meter, live `$/ticket`, path-lock badge)
 - [x] **`D-3.5` Screen 2: Spec-to-PR Review Cockpit (`/t/:id`)** (3-column spec, locked sealed-test diff viewer, evidence card, `<60s` mock review)
 - [x] **`D-3.6` Screen 3: Escalation Inbox (`/inbox`)** (option pills `1/2/3`, AI rec, `TAMPER_ALERT` forensics, `J/K` triage)
-- [ ] **`D-3.7` Screen 4: Employees, Routing & Eval Lab (`/team`)** (`Builder != Reviewer` lock, `L0..L3` lanes, Pareto chart)
+- [x] **`D-3.7` Screen 4: Employees, Routing & Eval Lab (`/team`)** (`Builder != Reviewer` lock, `L0..L3` lanes, Pareto chart)
 - [ ] **`D-3.8` Screen 5: DORA, Cost & Audit Telemetry (`/metrics`)** (real metrics, US/India baseline toggle, chain verifier, `HoldToHalt`)
 - [ ] **`D-3.9` Live Trace Drawer & `⌘K` Quick Jump** (cached vs output tokens per span)
 - [ ] **`D-3.10` Responsive, Empty & Reconnect States** (`1440px`, `1280px`, `390px` zero overflow; `CLS === 0`)
