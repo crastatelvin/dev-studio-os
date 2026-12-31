@@ -14,10 +14,10 @@
 | --- | --- | :---: | :---: | :---: | --- |
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
 | **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `14` | `14` | `100%` | Complete |
-| **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `0` | `14` | `0%` | Proposed |
+| **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `2` | `14` | `14%` | In progress |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`26`** | **`64`** | **`41%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`28`** | **`64`** | **`44%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -70,8 +70,8 @@
 
 ## 3. Phase 2 — Trust, Data & Operations
 
-- [ ] **`U-2.1` Repository page and detail** — list, add repo, repo detail, budget, trust summary.
-- [ ] **`U-2.2` Trust trajectory UI** — per-glob clean PRs, locks, reverts, tampers, non-binding suggestions.
+- [x] **`U-2.1` Repository page and detail** — list, add repo, repo detail, budget, trust summary.
+- [x] **`U-2.2` Trust trajectory UI** — per-glob clean PRs, locks, reverts, tampers, non-binding suggestions.
 - [ ] **`U-2.3` Outcome and DORA metric contract** — formulas, time windows, per-repo grouping, definitions.
 - [ ] **`U-2.4` Trust & Telemetry scorecard UI** — outcome cards, filters, source drilldowns, chain details.
 - [ ] **`U-2.5` Global audit explorer API** — filters, pagination, total metadata, invalid-filter rejection.

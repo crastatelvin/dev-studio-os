@@ -246,6 +246,38 @@ export const REPOSITORIES = [
   },
 ];
 
+export const TRUST_REPORT = {
+  repo_id: "repo-1",
+  mode: "suggest",
+  globs: [
+    {
+      path_glob: "src/**",
+      lane: "L1",
+      clean_merged_prs: 12,
+      consecutive_clean_prs: 3,
+      reverts: 0,
+      tampers: 0,
+      locked: false,
+      suggested_lane: "L2",
+      required_clean_prs: 5,
+      reason: "3 of 5 consecutive clean PRs; one more cycle suggests L2.",
+    },
+    {
+      path_glob: "infra/prod/**",
+      lane: "L0",
+      clean_merged_prs: 0,
+      consecutive_clean_prs: 0,
+      reverts: 0,
+      tampers: 1,
+      locked: true,
+      suggested_lane: null,
+      required_clean_prs: 5,
+      reason: "L0 surfaces remain locked to spec and audit only.",
+    },
+  ],
+  suggestions: [],
+};
+
 export const ME_OPERATOR = {
   authenticated: true,
   actor: "human",
@@ -347,6 +379,10 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
         });
       }
       return json(repoList);
+    }
+    if (path.endsWith("/trust")) {
+      const repo = REPOSITORIES.find((item) => path.includes("/" + item.id + "/")) ?? REPOSITORIES[0];
+      return json({ ...TRUST_REPORT, repo_id: repo?.id ?? "repo-1" });
     }
     if (path.startsWith("/api/v1/repositories/")) {
       if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);

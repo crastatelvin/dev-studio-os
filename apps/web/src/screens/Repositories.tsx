@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CheckCircle, CurrencyDollar, FolderSimple, GitBranch, PencilSimple, Plus } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, CurrencyDollar, FolderSimple, GitBranch, PencilSimple, Plus } from "@phosphor-icons/react";
 import { Dialog } from "../components/Dialog";
+import { Drawer } from "../components/Drawer";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
-import { createRepository, fetchRepositories, updateRepository, type Repository } from "../lib/repos";
+import { createRepository, fetchRepositories, fetchRepositoryTrust, updateRepository, type GlobTrust, type Repository, type TrustReport } from "../lib/repos";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "The studio API could not complete that request.";
@@ -151,19 +152,124 @@ function BudgetDialog({
   );
 }
 
+
+function TrustGlob({ glob, onFindTickets }: { readonly glob: GlobTrust; readonly onFindTickets: (glob: string) => void }) {
+  const progress = Math.min(100, (glob.consecutive_clean_prs / Math.max(glob.required_clean_prs, 1)) * 100);
+  return (
+    <article className={"trust-glob" + (glob.locked ? " is-locked" : "")} data-locked={String(glob.locked)}>
+      <div className="trust-glob-head">
+        <code>{glob.path_glob}</code>
+        <span className={"status-pill " + (glob.locked ? "idle" : "done")}>{glob.locked ? "Locked" : "Unlocked"} · {glob.lane}</span>
+      </div>
+      <div className="trust-progress" aria-label={glob.consecutive_clean_prs + " of " + glob.required_clean_prs + " clean PRs"}>
+        <span style={{ width: progress + "%" }} />
+      </div>
+      <p className="trust-facts">
+        {glob.consecutive_clean_prs} / {glob.required_clean_prs} consecutive clean PRs · {glob.clean_merged_prs} clean merged
+      </p>
+      <div className="trust-extra">
+        <span>Reverts: {glob.reverts}</span>
+        <span>Tampers: {glob.tampers}</span>
+      </div>
+      {glob.reason && <p className="trust-reason">{glob.reason}</p>}
+      {glob.suggested_lane && (
+        <p className="trust-suggestion">
+          Suggestion only: {glob.suggested_lane} (non-binding; no lane is promoted automatically).
+        </p>
+      )}
+      <button type="button" className="mini-copy" onClick={() => onFindTickets(glob.path_glob)}>
+        Find tickets for this glob
+      </button>
+    </article>
+  );
+}
+
+function RepositoryDetailDrawer({
+  repo,
+  onClose,
+  onOpenBoard,
+}: {
+  readonly repo: Repository | null;
+  readonly onClose: () => void;
+  readonly onOpenBoard: (repoId: string, query?: string) => void;
+}) {
+  const [report, setReport] = useState<TrustReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (repo === null) return;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    setReport(null);
+    fetchRepositoryTrust(repo.id)
+      .then((data) => { if (active) setReport(data); })
+      .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "Could not load trust trajectory."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [repo]);
+
+  return (
+    <Drawer open={repo !== null} onClose={onClose} title={repo ? "Repository detail · " + repo.name : "Repository detail"} width={560}>
+      {repo && (
+        <div className="inspector-stack">
+          <dl className="detail-list">
+            <div><dt>Default branch</dt><dd>{repo.default_branch}</dd></div>
+            <div><dt>GitHub</dt><dd>{repo.github_full_name ?? "not linked"}</dd></div>
+            <div><dt>Local path</dt><dd className="mono">{repo.local_path}</dd></div>
+            <div><dt>Tickets</dt><dd>{repo.tickets_active} active · {repo.tickets_total} total</dd></div>
+            <div><dt>Spend</dt><dd>${repo.cost_spent_usd.toFixed(2)} / {repo.budget_ceiling_usd === null ? "no ceiling" : "$" + repo.budget_ceiling_usd.toFixed(2)}</dd></div>
+            <div><dt>Trust</dt><dd>{repo.success_rate === null ? "No decided tickets yet" : Math.round(repo.success_rate * 100) + "% merged"}</dd></div>
+            <div><dt>Human reviewer</dt><dd>{repo.reviewer_assignee ?? "unassigned"}</dd></div>
+          </dl>
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-primary" onClick={() => onOpenBoard(repo.id)}>
+              View tickets <ArrowRight size={14} />
+            </button>
+          </div>
+          <section className="trust-section" aria-label="Trust trajectory">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Trust trajectory</p>
+                <h3>Lane evidence by glob</h3>
+              </div>
+              {report && <span className="status-pill idle">{(report.mode || "suggest").toUpperCase()} mode</span>}
+            </div>
+            {report && (
+              <p className="settings-note">
+                Suggestions are non-binding. No lane is promoted automatically from this view.
+              </p>
+            )}
+            {loading && <LoadingState label="Loading trust trajectory…" />}
+            {error && <ErrorState message={error} onRetry={() => { setError(null); setReport(null); void fetchRepositoryTrust(repo.id).then(setReport).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load trust trajectory.")); }} />}
+            {!loading && !error && report && report.globs.length === 0 && (
+              <p className="loading-state">No trust globs recorded yet.</p>
+            )}
+            {!loading && !error && report && report.globs.map((glob) => (
+              <TrustGlob key={glob.path_glob} glob={glob} onFindTickets={(query) => onOpenBoard(repo.id, query)} />
+            ))}
+          </section>
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
 export function Repositories({
   activeRepoId,
-  onChoose,
+  onOpenBoard,
   onChanged,
 }: {
   readonly activeRepoId: string | null;
-  readonly onChoose: (repoId: string) => void;
+  readonly onOpenBoard: (repoId: string, query?: string) => void;
   readonly onChanged: () => void;
 }) {
   const [repos, setRepos] = useState<Repository[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Repository | null>(null);
+  const [detail, setDetail] = useState<Repository | null>(null);
 
   function refresh() {
     fetchRepositories()
@@ -227,8 +333,11 @@ export function Repositories({
                 <div><dt>Success</dt><dd>{repo.success_rate === null ? "—" : Math.round(repo.success_rate * 100) + "%"}</dd></div>
               </dl>
               <div className="repo-card-actions">
-                <button type="button" className="btn" onClick={() => onChoose(repo.id)} disabled={repo.id === activeRepoId}>
-                  <CheckCircle size={15} /> {repo.id === activeRepoId ? "In view" : "Switch workspace"}
+                <button type="button" className="btn btn-primary" onClick={() => onOpenBoard(repo.id)}>
+                  View tickets <ArrowRight size={14} />
+                </button>
+                <button type="button" className="btn" onClick={() => setDetail(repo)}>
+                  Details
                 </button>
                 <button type="button" className="btn" onClick={() => setEditing(repo)}>
                   <PencilSimple size={15} /> Limits
@@ -249,6 +358,11 @@ export function Repositories({
         repo={editing}
         onClose={() => setEditing(null)}
         onSaved={replace}
+      />
+      <RepositoryDetailDrawer
+        repo={detail}
+        onClose={() => setDetail(null)}
+        onOpenBoard={onOpenBoard}
       />
     </section>
   );

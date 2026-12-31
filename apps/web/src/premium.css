@@ -2159,3 +2159,91 @@ html[data-motion="reduced"] *::after {
 .state-retry:hover {
   background: rgba(255, 255, 255, 0.06);
 }
+
+
+/* Repository detail and trust trajectory */
+.trust-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.trust-section .section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trust-section h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+
+.trust-glob {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.trust-glob.is-locked {
+  border-color: rgba(225, 189, 131, 0.25);
+}
+
+.trust-glob-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trust-glob-head code {
+  overflow-wrap: anywhere;
+  color: var(--color-fg);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.trust-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.trust-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-copper), var(--color-green));
+}
+
+.trust-facts,
+.trust-reason,
+.trust-suggestion {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: 0.72rem;
+}
+
+.trust-suggestion {
+  color: var(--color-gold);
+}
+
+.trust-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--color-fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+}

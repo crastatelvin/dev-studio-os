@@ -16,6 +16,26 @@ export interface Repository {
   readonly success_rate: number | null;
 }
 
+export interface GlobTrust {
+  readonly path_glob: string;
+  readonly lane: string;
+  readonly clean_merged_prs: number;
+  readonly consecutive_clean_prs: number;
+  readonly reverts: number;
+  readonly tampers: number;
+  readonly locked: boolean;
+  readonly suggested_lane: string | null;
+  readonly required_clean_prs: number;
+  readonly reason: string;
+}
+
+export interface TrustReport {
+  readonly repo_id: string;
+  readonly mode: string;
+  readonly globs: ReadonlyArray<GlobTrust>;
+  readonly suggestions: ReadonlyArray<GlobTrust>;
+}
+
 export interface RepositoryCreate {
   readonly name: string;
   readonly local_path: string;
@@ -41,4 +61,8 @@ export async function updateRepository(id: string, input: RepositoryUpdate): Pro
     method: "PATCH",
     body: input,
   });
+}
+
+export async function fetchRepositoryTrust(id: string): Promise<TrustReport> {
+  return apiFetch<TrustReport>("/api/v1/repositories/" + encodeURIComponent(id) + "/trust", { method: "GET" });
 }

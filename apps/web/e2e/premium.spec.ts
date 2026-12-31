@@ -457,6 +457,23 @@ test.describe("premium foundation", () => {
     await expect(state).toHaveCount(0);
   });
 
+  test("repository detail shows trust trajectory and glob search", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/repositories");
+    await page.locator(".repo-card").first().getByRole("button", { name: "Details" }).click();
+    const drawer = page.getByRole("dialog", { name: "Repository detail · Atlas web" });
+    await expect(drawer).toContainText("Repository detail · Atlas web");
+    await expect(drawer).toContainText("SUGGEST mode");
+    await expect(drawer.locator(".trust-glob")).toHaveCount(2);
+    await expect(drawer).toContainText("L0 surfaces remain locked");
+    await expect(drawer).toContainText("Suggestion only: L2");
+    await expect(drawer.getByRole("button", { name: /promote/i })).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Find tickets for this glob" }).first().click();
+    await expect(page).toHaveURL(/\/\?q=src/);
+    await expect(page.locator(".card")).toHaveCount(0);
+  });
+
   test("core workflow: sign in, repo, new ticket, decision, and audit", async ({ page }) => {
     await withToken(page);
     await mockStudio(page);

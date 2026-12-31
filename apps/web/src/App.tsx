@@ -313,6 +313,13 @@ export function App() {
     setPreference("lastRepoId", repoId);
   }, [setPreference]);
 
+  const openBoard = useCallback((repoId: string, query?: string) => {
+    setPreference("lastRepoId", repoId);
+    const search = query ? "?q=" + encodeURIComponent(query) : "";
+    window.history.pushState({}, "", "/" + search);
+    setRoute({ name: "board" });
+  }, [setPreference]);
+
   const handleSignOut = useCallback(() => {
     setHumanToken(null);
     setMe(ANONYMOUS_ME);
@@ -539,7 +546,7 @@ export function App() {
             {route.name === "repositories" && (
               <Repositories
                 activeRepoId={activeRepoId}
-                onChoose={(repoId) => { selectRepo(repoId); toast.success("Workspace switched."); navigate({ name: "board" }); }}
+                onOpenBoard={openBoard}
                 onChanged={refreshRepos}
               />
             )}
