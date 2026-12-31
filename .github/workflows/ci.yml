@@ -43,6 +43,9 @@ jobs:
       - name: Typecheck
         run: uv run mypy packages apps
 
+      - name: Install Playwright Chromium
+        run: pnpm --filter @studio/web exec playwright install --with-deps chromium
+
       - name: Unit + contract + tamper + e2e
         run: |
           uv run pytest -m unit -q
@@ -52,9 +55,6 @@ jobs:
 
       - name: Frontend typecheck and build
         run: pnpm turbo run typecheck build
-
-      - name: Install Playwright Chromium
-        run: pnpm --filter @studio/web exec playwright install --with-deps chromium
 
       - name: Frontend Playwright E2E
         run: pnpm --filter @studio/web test:e2e

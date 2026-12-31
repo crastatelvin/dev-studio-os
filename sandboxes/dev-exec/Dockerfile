@@ -59,12 +59,20 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && npm install -g typescript@7.1.2 vitest@5.1.2
 
 # gitleaks (pinned release archive verified by SHA-256)
-RUN curl -fsSL -o /tmp/gitleaks.tar.gz \
-      https://github.com/gitleaks/gitleaks/releases/download/v8.23.1/gitleaks_8.23.1_linux_x64.tar.gz \
-    && echo "6fac0fe2602d8aeaf5135b7a957bbac27984b1ad14def0574be0e115e3d73252  /tmp/gitleaks.tar.gz" \
-      | sha256sum -c - \
-    && tar -xz -C /usr/local/bin gitleaks \
-    && rm -f /tmp/gitleaks.tar.gz
+RUN set -eux; \
+    for attempt in 1 2 3; do \
+      curl -fsSL --http1.1 --retry 5 --retry-all-errors -o /tmp/gitleaks.tar.gz \
+        https://github.com/gitleaks/gitleaks/releases/download/v8.23.1/gitleaks_8.23.1_linux_x64.tar.gz; \
+      echo "6fac0fe2602d8aeaf5135b7a957bbac27984b1ad14def0574be0e115e3d73252  /tmp/gitleaks.tar.gz" \
+        | sha256sum -c -; \
+      if tar -tzf /tmp/gitleaks.tar.gz >/dev/null; then \
+        tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
+        rm -f /tmp/gitleaks.tar.gz; \
+        break; \
+      fi; \
+      rm -f /tmp/gitleaks.tar.gz; \
+      test "$attempt" -lt 3; \
+    done
 
 # Non-root execution user.
 RUN groupadd -g 10001 studio && useradd -u 10001 -g 10001 -m -s /bin/bash studio
