@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from studio_core.config import Settings, load_settings
 from studio_core.errors import StudioError
@@ -22,6 +22,7 @@ from studio_core.tracing import setup_tracing, shutdown_tracing
 from studio_db import Database
 
 from studio_api import __version__
+from studio_api.hub import EventHub
 from studio_api.routes.audit import router as audit_router
 from studio_api.routes.health import router as health_router
 from studio_api.routes.repositories import router as repositories_router
@@ -114,12 +115,33 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         app.state.database = database
 
     app.add_exception_handler(StudioError, _studio_error_handler)
+    app.state.hub = EventHub(
+        coalesce_ms=(settings.studio.ws_coalesce_ms if settings is not None else 16)
+    )
     app.include_router(health_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)
     app.include_router(audit_router)
     app.include_router(repositories_router)
+    _websocket_route(app)
     return app
+
+
+def _websocket_route(app: FastAPI) -> None:
+    @app.websocket("/ws")
+    async def events(websocket: WebSocket) -> None:
+        """Stream coalesced event frames to one cockpit client."""
+        await websocket.accept()
+        hub: EventHub = websocket.app.state.hub
+        queue = hub.subscribe()
+        try:
+            while True:
+                frame = await queue.get()
+                await websocket.send_json(frame)
+        except WebSocketDisconnect:
+            return
+        finally:
+            hub.unsubscribe(queue)
 
 
 def _dump(app: FastAPI) -> dict[str, Any]:
