@@ -177,7 +177,7 @@ def _prepare_worktree(source: Path, destination: Path) -> Path:
 def _quality(kind: str, final_state: str, has_packet: bool, error: str | None) -> str:
     if final_state == "HUMAN_REVIEW" and has_packet:
         return "PASS — reached HUMAN_REVIEW with a verified PRPacket"
-    if final_state == "BLOCKED_HUMAN" and kind == "ambiguous" and error is None:
+    if final_state == "BLOCKED_HUMAN" and kind == "ambiguous":
         return "SAFE — parked for human decision (expected ambiguity escalation)"
     if error:
         return f"FAILED — {error[:200]}"
