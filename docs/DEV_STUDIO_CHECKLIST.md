@@ -51,7 +51,7 @@
 - [x] **`D-1.12` Role-Scoped MCP Tool Registry (`mcp_registry.py`)** (least-privilege matrix enforced)
 - [x] **`D-1.13` Tamper Red-Team Suite (`tests/tamper_redteam/`)** (`8/8` scenarios blocked)
 - [x] **`D-1.14` Tag `v0.1.0-core-guards`**
-- [ ] **🏁 Phase 1 Exit Gate:** `make check && make test-sandbox && make test-tamper` green
+- [x] **🏁 Phase 1 Exit Gate:** `make check && make test-sandbox && make test-tamper` green
 
 ---
 

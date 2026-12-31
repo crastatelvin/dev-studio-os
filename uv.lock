@@ -2876,6 +2876,7 @@ name = "studio-core"
 version = "0.0.1"
 source = { editable = "packages/core" }
 dependencies = [
+    { name = "opentelemetry-api" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -2883,6 +2884,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "opentelemetry-api", specifier = ">=1.28" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -2914,6 +2916,8 @@ name = "studio-employees"
 version = "0.0.1"
 source = { editable = "packages/employees" }
 dependencies = [
+    { name = "jinja2" },
+    { name = "pydantic" },
     { name = "studio-core" },
     { name = "studio-db" },
     { name = "studio-routing" },
@@ -2921,6 +2925,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "pydantic", specifier = ">=2.9" },
     { name = "studio-core", editable = "packages/core" },
     { name = "studio-db", editable = "packages/db" },
     { name = "studio-routing", editable = "packages/routing" },
