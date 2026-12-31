@@ -174,9 +174,11 @@ class CheckResultOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    stage_run_id: str | None
     name: str
     kind: str
     status: str
+    exit_code: int | None
     duration_ms: int
     output_tail: str | None
 

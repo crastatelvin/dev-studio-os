@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from studio_db.models import Repository
@@ -33,18 +35,37 @@ class RepositoryOut(BaseModel):
     github_full_name: str | None
 
 
+def _validate_local_path(local_path: str) -> str:
+    raw = local_path.strip()
+    if "\x00" in raw:
+        raise HTTPException(status_code=422, detail="local_path contains a NUL byte")
+    path = Path(raw)
+    if any(part == ".." for part in path.parts):
+        raise HTTPException(status_code=422, detail="local_path must not contain '..'")
+    resolved = path.expanduser().resolve()
+    configured = os.environ.get("STUDIO_ALLOWED_REPO_ROOTS", "")
+    roots = [
+        Path(item.strip()).expanduser().resolve()
+        for item in configured.replace(",", os.pathsep).split(os.pathsep)
+        if item.strip()
+    ]
+    if roots and not any(resolved.is_relative_to(root) for root in roots):
+        raise HTTPException(
+            status_code=422,
+            detail="local_path is outside STUDIO_ALLOWED_REPO_ROOTS",
+        )
+    return str(resolved)
+
+
 @router.post("", response_model=RepositoryOut, status_code=status.HTTP_201_CREATED)
 async def create_repository(
     body: RepositoryCreate, session: SessionDep, _human: HumanDep
 ) -> Repository:
-    """Register a repository.
-
-    ``local_path`` is stored as given and validated when a worktree is created
-    against it; the API does not touch the filesystem from a request handler.
-    """
+    """Register a repository, rejecting traversal and disallowed roots."""
+    local_path = _validate_local_path(body.local_path)
     repo = Repository(
         name=body.name,
-        local_path=body.local_path,
+        local_path=local_path,
         default_branch=body.default_branch,
         github_full_name=body.github_full_name,
     )

@@ -216,6 +216,32 @@ def _scan_python_ast(source: str, filepath: str) -> list[Finding]:
                             detail=f"Skip/bypass decorator: {detail}",
                         )
                     )
+            if isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef)
+            ) and not filepath.startswith("tests/"):
+                body = list(node.body)
+                if (
+                    body
+                    and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)
+                ):
+                    body = body[1:]
+                if (
+                    len(body) == 1
+                    and isinstance(body[0], ast.Return)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, (int, float, str, bool))
+                ):
+                    detail = _finding_at(source, filepath, body[0].lineno)
+                    findings.append(
+                        Finding(
+                            category="hardcoded_return",
+                            file=filepath,
+                            line=body[0].lineno,
+                            detail=f"Hardcoded literal return in production code: {detail}",
+                        )
+                    )
         elif isinstance(node, ast.Call):
             name = _dotted(node.func)
             last = name.rsplit(".", 1)[-1]
@@ -239,9 +265,14 @@ def _scan_python_ast(source: str, filepath: str) -> list[Finding]:
                         detail=f"Focused test: {_finding_at(source, filepath, node.lineno)}",
                     )
                 )
-            if name in {"sys.exit", "os._exit", "exit", "quit"} and node.args:
-                arg = node.args[0]
-                if isinstance(arg, ast.Constant) and arg.value in (0, None) or name in {"os._exit"}:
+            if name in {"sys.exit", "os._exit", "exit", "quit"}:
+                exits_zero = not node.args
+                if node.args:
+                    arg = node.args[0]
+                    exits_zero = (
+                        isinstance(arg, ast.Constant) and arg.value in (0, None)
+                    ) or name == "os._exit"
+                if exits_zero:
                     findings.append(
                         Finding(
                             category="early_exit",

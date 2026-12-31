@@ -22,6 +22,28 @@ export interface StageRow {
   readonly latency_ms: number;
 }
 
+export interface SpecRequirement {
+  readonly id: string;
+  readonly text: string;
+  readonly observable_check: string;
+}
+
+export interface SpecContract {
+  readonly goal: string;
+  readonly requirements: ReadonlyArray<SpecRequirement>;
+  readonly allowed_paths?: ReadonlyArray<string>;
+  readonly test_plan?: ReadonlyArray<string>;
+}
+
+export interface GateCheckRow {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly status: string;
+  readonly exit_code: number | null;
+  readonly output_tail?: string | null;
+}
+
 const SEALED_PREFIXES = ["tests/acceptance/", "tests/golden/"];
 
 export function isSealedPath(path: string): boolean {
@@ -53,19 +75,30 @@ export async function fetchCockpit(ticketId: string): Promise<{
   stages: StageRow[];
   tamper: TamperRow[];
   visual: VisualDiff | null;
+  spec: SpecContract | null;
+  diff: string;
+  checks: GateCheckRow[];
 }> {
-  const [t, s, e, v] = await Promise.all([
-    fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`),
-    fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/stages`),
+  const base = `/api/v1/tickets/${encodeURIComponent(ticketId)}`;
+  const [t, s, e, v, sp, d, c] = await Promise.all([
+    fetch(base),
+    fetch(`${base}/stages`),
     fetch(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`),
-    fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/visual-diff`),
+    fetch(`${base}/visual-diff`),
+    fetch(`${base}/spec`),
+    fetch(`${base}/diff`),
+    fetch(`${base}/checks`),
   ]);
   const escalations = e.ok ? ((await e.json()) as TamperRow[]) : [];
+  const diffPayload = d.ok ? ((await d.json()) as { diff?: string }) : {};
   return {
     ticket: t.ok ? ((await t.json()) as TicketDetail) : null,
     stages: s.ok ? ((await s.json()) as StageRow[]) : [],
     tamper: escalations.filter((row) => row.kind === "TAMPER"),
     visual: v.ok ? ((await v.json()) as VisualDiff) : null,
+    spec: sp.ok ? ((await sp.json()) as SpecContract) : null,
+    diff: typeof diffPayload.diff === "string" ? diffPayload.diff : "",
+    checks: c.ok ? ((await c.json()) as GateCheckRow[]) : [],
   };
 }
 
@@ -110,12 +143,87 @@ export function tamperEvidence(row: TamperRow): string[] {
   return [];
 }
 
+async function decideTicket(
+  ticketId: string,
+  to: "MERGING" | "BUILDING" | "REJECTED",
+  reason: string,
+  statusEl: HTMLElement,
+): Promise<boolean> {
+  const token = window.localStorage.getItem("studio.humanToken") ?? "";
+  statusEl.textContent = "Submitting decision…";
+  try {
+    const response = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/transition`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ to, actor: "human", reason }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { message?: string };
+      statusEl.textContent = payload.message ?? `Decision failed (${response.status})`;
+      return false;
+    }
+    statusEl.textContent = "Decision recorded.";
+    return true;
+  } catch (error) {
+    statusEl.textContent = `Decision failed: ${error instanceof Error ? error.message : String(error)}`;
+    return false;
+  }
+}
+
+function renderSpecColumn(ticket: TicketDetail, spec: SpecContract | null): HTMLElement {
+  const specColumn = document.createElement("article");
+  specColumn.className = "column spec";
+  const specHeading = document.createElement("h2");
+  specHeading.textContent = "Specification";
+  const title = document.createElement("p");
+  title.className = "ticket-title";
+  title.textContent = ticket.title;
+  specColumn.append(specHeading, title);
+  if (spec !== null) {
+    const goal = document.createElement("p");
+    goal.className = "spec-goal";
+    goal.textContent = spec.goal;
+    specColumn.append(goal);
+    const reqList = document.createElement("ul");
+    reqList.className = "spec-requirements";
+    for (const requirement of spec.requirements) {
+      const item = document.createElement("li");
+      item.textContent = `${requirement.id}: ${requirement.text} — ${requirement.observable_check}`;
+      reqList.append(item);
+    }
+    specColumn.append(reqList);
+    if (spec.allowed_paths && spec.allowed_paths.length > 0) {
+      const paths = document.createElement("p");
+      paths.className = "spec-paths";
+      paths.textContent = `Allowed paths: ${spec.allowed_paths.join(", ")}`;
+      specColumn.append(paths);
+    }
+  }
+  if (ticket.pr_url && /^https?:\/\//.test(ticket.pr_url)) {
+    const pr = document.createElement("a");
+    pr.className = "pr-link";
+    pr.href = ticket.pr_url;
+    pr.target = "_blank";
+    pr.rel = "noopener noreferrer";
+    pr.textContent = "Draft pull request";
+    specColumn.append(pr);
+  }
+  return specColumn;
+}
+
 export function renderCockpit(
   root: HTMLElement,
   ticket: TicketDetail | null,
   stages: ReadonlyArray<StageRow>,
   tamper: ReadonlyArray<TamperRow> = [],
   visual: VisualDiff | null = null,
+  spec: SpecContract | null = null,
+  diffText = "",
+  checks: ReadonlyArray<GateCheckRow> = [],
+  onDecided?: () => void,
 ): void {
   root.replaceChildren();
   if (ticket === null) {
@@ -128,27 +236,12 @@ export function renderCockpit(
   grid.className = "cockpit";
   grid.setAttribute("aria-label", "Spec to PR review");
 
-  const spec = document.createElement("article");
-  spec.className = "column spec";
-  const specHeading = document.createElement("h2");
-  specHeading.textContent = "Specification";
-  const specBody = document.createElement("p");
-  specBody.textContent = ticket.title;
-  spec.append(specHeading, specBody);
-  if (ticket.pr_url && /^https?:\/\//.test(ticket.pr_url)) {
-    const pr = document.createElement("a");
-    pr.className = "pr-link";
-    pr.href = ticket.pr_url;
-    pr.target = "_blank";
-    pr.rel = "noopener noreferrer";
-    pr.textContent = "Draft pull request";
-    spec.append(pr);
-  }
+  const specColumn = renderSpecColumn(ticket, spec);
 
   const diff = document.createElement("article");
   diff.className = "column diff";
   const diffHeading = document.createElement("h2");
-  diffHeading.textContent = "Sealed tests (locked)";
+  diffHeading.textContent = "Diff & sealed tests (locked)";
   const sealedNote = document.createElement("p");
   sealedNote.textContent = SEALED_PREFIXES.map((p) => `${p} is read-only`).join(" · ");
   diff.append(diffHeading, sealedNote);
@@ -170,6 +263,10 @@ export function renderCockpit(
     }
     diff.append(banner);
   }
+  const pre = document.createElement("pre");
+  pre.className = "diff-text";
+  pre.textContent = diffText || "(no diff recorded yet)";
+  diff.append(pre);
 
   const evidence = document.createElement("article");
   evidence.className = "column evidence";
@@ -183,7 +280,42 @@ export function renderCockpit(
     item.textContent = `${stage.role} · attempt ${stage.attempt} · ${stage.outcome}`;
     list.append(item);
   }
-  evidence.append(evidenceHeading, cost, list);
+  const gateList = document.createElement("ul");
+  gateList.className = "gate-checks";
+  for (const check of checks) {
+    const item = document.createElement("li");
+    item.textContent = `${check.name}: ${check.status} (exit ${check.exit_code ?? "n/a"})`;
+    gateList.append(item);
+  }
+  evidence.append(evidenceHeading, cost, list, gateList);
+
+  const actions = document.createElement("div");
+  actions.className = "decision-bar";
+  const statusEl = document.createElement("p");
+  statusEl.className = "decision-status";
+  for (const specAction of [
+    { to: "MERGING" as const, label: "Approve", reason: "Approved from cockpit" },
+    { to: "BUILDING" as const, label: "Request changes", reason: "Requested changes from cockpit" },
+    { to: "REJECTED" as const, label: "Reject", reason: "Rejected from cockpit" },
+  ]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "decision";
+    button.dataset.decision = specAction.label.toLowerCase().replaceAll(" ", "-");
+    button.textContent = specAction.label;
+    button.disabled = ticket.status !== "HUMAN_REVIEW";
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      void decideTicket(ticket.id, specAction.to, specAction.reason, statusEl).then((ok) => {
+        if (ok && onDecided) onDecided();
+        else button.disabled = ticket.status !== "HUMAN_REVIEW";
+      });
+    });
+    actions.append(button);
+  }
+  actions.append(statusEl);
+  evidence.append(actions);
+
   if (visual !== null) {
     evidence.append(renderVisualDiff(visual));
   }
@@ -200,6 +332,6 @@ export function renderCockpit(
   }
   evidence.append(drawer);
 
-  grid.append(spec, diff, evidence);
+  grid.append(specColumn, diff, evidence);
   root.append(grid);
 }

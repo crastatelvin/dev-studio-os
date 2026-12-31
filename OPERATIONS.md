@@ -12,8 +12,12 @@ helm upgrade --install dev-studio-os charts/dev-studio-os -f values.prod.yaml
 ```
 
 The chart runs the API, durable worker and LiteLLM proxy. NetworkPolicy default-denies
-all ingress/egress; API and worker may reach DNS and LiteLLM only, and only LiteLLM may
-reach external port 443. Sandbox-labelled pods have zero ingress and egress.
+all ingress/egress. API and worker egress is limited to DNS, LiteLLM, and optional
+explicit CIDR lists for PostgreSQL (5432), OTel (4317), and external HTTPS (443); no
+blanket `0.0.0.0/0` rule is rendered by default. Sandbox-labelled pods have zero ingress
+and egress. The worker does not mount `/var/run/docker.sock` by default (`worker.dockerSocket.enabled: false`);
+production Kubernetes must supply a remote/gVisor/Firecracker sandbox runner or a Job
+launcher instead of a host Docker socket.
 
 ## Required configuration
 
@@ -69,7 +73,7 @@ exposure.
 
 ## Observability and incident response
 
-Prometheus metrics are exposed at `/metrics`; alert rules are in
+Prometheus metrics are exposed at `/observability/metrics`; alert rules are in
 `observability/prometheus/alerts.yml`. The 250ms halt path is controlled through the
 orchestrator/scheduler; park or halt tickets rather than editing status columns
 directly. Status edits without an audit row are rejected by the database guard.

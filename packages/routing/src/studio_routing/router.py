@@ -20,7 +20,7 @@ from studio_core.config import ModelSpec, Settings
 from studio_core.errors import BudgetExceededError, ConfigError, StudioError
 from studio_core.tracing import span
 
-from studio_routing.provider import Completion
+from studio_routing.provider import BudgetExceededByCall, Completion
 
 
 class InvariantViolationError(StudioError):
@@ -142,6 +142,13 @@ class ModelRouter:
             raise ConfigError("No provider configured")
         if self.state.budget_status() == "HARD":
             raise BudgetExceededError("Budget hard cap reached")
+        if ticket_id is not None and max_usd is not None:
+            spent_for_ticket = self.state.per_ticket_usd.get(ticket_id, 0.0)
+            if spent_for_ticket >= max_usd:
+                raise BudgetExceededError(
+                    f"Ticket {ticket_id} reached its ${max_usd:.4f} allowance "
+                    f"(spent ${spent_for_ticket:.4f})"
+                )
         with span(
             "gen_ai.chat",
             {
@@ -150,12 +157,16 @@ class ModelRouter:
                 "studio.role": role,
             },
         ):
-            result = await self.provider.complete(
-                system=system,
-                user=user,
-                model=model,
-                max_usd=max_usd,
-            )
+            try:
+                result = await self.provider.complete(
+                    system=system,
+                    user=user,
+                    model=model,
+                    max_usd=max_usd,
+                )
+            except BudgetExceededByCall as exc:
+                self.state.record(role, ticket_id, exc.completion.usd_cost)
+                raise
         self.state.record(role, ticket_id, result.usd_cost)
         return result
 

@@ -93,9 +93,21 @@ class Pipeline:
         stages: list[str] = []
         for _ in range(max_steps):
             state = await machine.state(ticket_id)
-            if state in {TicketState.TESTS_SEALED, TicketState.BUILDING}:
+            if state in {
+                TicketState.TESTS_SEALED,
+                TicketState.BUILDING,
+                TicketState.CHECKING,
+                TicketState.REVIEWING,
+            }:
                 await self._ensure_path_locks(ticket_id)
-            else:
+            elif state in {
+                TicketState.MERGED,
+                TicketState.REJECTED,
+                TicketState.REVERTED,
+                TicketState.BLOCKED_HUMAN,
+                TicketState.BLOCKED_TAMPER,
+                TicketState.HUMAN_REVIEW,
+            }:
                 await release_path_locks(self.session, ticket_id)
             stage = stage_for(state)
             if stage is not None:
@@ -176,7 +188,7 @@ class Pipeline:
         row = await self.session.scalar(
             select(StageRun.id)
             .where(StageRun.ticket_id == ticket_id)
-            .order_by(StageRun.created_at.desc())
+            .order_by(StageRun.created_at.desc(), StageRun.id.desc())
             .limit(1)
         )
         return str(row) if row else None
@@ -252,8 +264,6 @@ class Pipeline:
         base = ticket.base_commit or "HEAD"
         inputs: dict[str, tuple[str | None, str]] = {}
         for rel in changed_files(self.worktree, base):
-            if not (rel.startswith("tests/") or Path(rel).name.startswith("test_")):
-                continue
             path = Path(rel)
             if any(part in {"__pycache__", ".pytest_cache"} for part in path.parts):
                 continue
@@ -300,8 +310,14 @@ class Pipeline:
             )
             raise PipelineError(f"tamper detected on ticket {ticket_id}: {text}")
 
+        warning_text = "; ".join(
+            f"{f.file}:{f.line} {f.category} {f.detail}" for f in tamper.warnings
+        )
+        tamper_output = "tamper scan clean" + (
+            f"; warnings: {warning_text}" if warning_text else ""
+        )
         tamper_proof = await self._persist_tamper_row(
-            ticket_id, stage_run_id=stage_run_id, passed=True, output="tamper scan clean"
+            ticket_id, stage_run_id=stage_run_id, passed=True, output=tamper_output
         )
         gate = Gate(
             runner=self.runner, worktree=self.worktree, specs=checkset_for(self.worktree).specs
@@ -328,37 +344,13 @@ class Pipeline:
             try:
                 verification = await verifier.run(ticket_id, spec)
             except QAVerifyError as exc:
-                failure_text = str(exc)
-                failure_hash = error_hash(failure_text)
-                if ticket.last_error_hash == failure_hash:
-                    await self.tickets.transition(
-                        ticket_id,
-                        TicketState.BLOCKED_HUMAN,
-                        actor=Role.SYSTEM.value,
-                        reason="identical QA failure twice (STUCK)",
-                        blocked_reason="STUCK",
-                        last_error_hash=failure_hash,
-                        last_error_text=failure_text,
-                    )
-                else:
-                    await self.tickets.transition(
-                        ticket_id,
-                        TicketState.BUILDING,
-                        actor=Role.SYSTEM.value,
-                        reason="QA verification failed",
-                        last_error_hash=failure_hash,
-                        last_error_text=failure_text,
-                    )
+                await self._record_gate_failure(ticket, str(exc), reason="QA verification failed")
                 return False
             if not verification.report.passed:
-                failure_text = "QA verification reported failing sealed tests"
-                await self.tickets.transition(
-                    ticket_id,
-                    TicketState.BUILDING,
-                    actor=Role.SYSTEM.value,
-                    reason=failure_text,
-                    last_error_hash=error_hash(failure_text),
-                    last_error_text=failure_text,
+                await self._record_gate_failure(
+                    ticket,
+                    "QA verification reported failing sealed tests",
+                    reason="QA verification failed",
                 )
                 return False
             await self.tickets.transition(
@@ -374,38 +366,47 @@ class Pipeline:
             for r in results
             if not r.passed
         )
-        failure_hash = error_hash(failure_text or gate_summary)
+        await self._record_gate_failure(ticket, failure_text or gate_summary, reason="gate failed")
+        return False
+
+    async def _record_gate_failure(
+        self,
+        ticket: Any,
+        failure_text: str,
+        *,
+        reason: str,
+    ) -> None:
+        failure_hash = error_hash(failure_text)
         if ticket.last_error_hash == failure_hash:
             await self.tickets.transition(
-                ticket_id,
+                ticket.id,
                 TicketState.BLOCKED_HUMAN,
                 actor=Role.SYSTEM.value,
                 reason="identical gate failure twice (STUCK)",
                 blocked_reason="STUCK",
                 last_error_hash=failure_hash,
-                last_error_text=failure_text or gate_summary,
+                last_error_text=failure_text,
             )
-            return False
+            return
         if int(ticket.attempt_count) >= int(ticket.max_attempts):
             await self.tickets.transition(
-                ticket_id,
+                ticket.id,
                 TicketState.BLOCKED_HUMAN,
                 actor=Role.SYSTEM.value,
-                reason="gate failed with attempt budget exhausted",
+                reason="attempt budget exhausted after gate failure",
                 blocked_reason="STUCK",
                 last_error_hash=failure_hash,
-                last_error_text=failure_text or gate_summary,
+                last_error_text=failure_text,
             )
-            return False
+            return
         await self.tickets.transition(
-            ticket_id,
+            ticket.id,
             TicketState.BUILDING,
             actor=Role.SYSTEM.value,
-            reason="gate failed",
+            reason=reason,
             last_error_hash=failure_hash,
-            last_error_text=failure_text or gate_summary,
+            last_error_text=failure_text,
         )
-        return False
 
     async def _review(self, ticket_id: str, *, defer_approval: bool = False) -> Any:
         ticket = await self.tickets.get(ticket_id)
@@ -425,7 +426,7 @@ class Pipeline:
             spec,
             diff=diff,
             gate_summary=gate_summary,
-            tamper_summary="tamper scan clean",
+            tamper_summary=await self._tamper_summary(ticket_id),
             defer_approval=defer_approval,
         )
 
@@ -433,7 +434,7 @@ class Pipeline:
         latest = await self.session.scalar(
             select(CheckResult)
             .where(CheckResult.ticket_id == ticket_id)
-            .order_by(CheckResult.created_at.desc())
+            .order_by(CheckResult.created_at.desc(), CheckResult.id.desc())
             .limit(1)
         )
         if latest is None:
@@ -444,7 +445,11 @@ class Pipeline:
         else:
             stmt = stmt.where(CheckResult.stage_run_id.is_(None))
         rows = (
-            (await self.session.execute(stmt.order_by(CheckResult.created_at.asc())))
+            (
+                await self.session.execute(
+                    stmt.order_by(CheckResult.created_at.asc(), CheckResult.id.asc())
+                )
+            )
             .scalars()
             .all()
         )
@@ -461,6 +466,25 @@ class Pipeline:
                 )
             )
         return checks
+
+    async def _tamper_summary(self, ticket_id: str) -> str:
+        row = await self.session.scalar(
+            select(CheckResult)
+            .where(
+                CheckResult.ticket_id == ticket_id,
+                CheckResult.name == "tamper-scan",
+            )
+            .order_by(CheckResult.created_at.desc(), CheckResult.id.desc())
+            .limit(1)
+        )
+        if row is None:
+            return "tamper scan clean"
+        if row.output_blob:
+            try:
+                return await self.blobs.get_text(self.session, row.output_blob)
+            except (KeyError, OSError):
+                pass
+        return row.output_tail or "tamper scan clean"
 
     @staticmethod
     def _render_gate_summary(checks: list[CheckProof]) -> str:

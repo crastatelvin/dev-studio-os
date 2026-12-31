@@ -49,3 +49,10 @@ body[data-connection="closed"]::after { content: "Reconnecting…"; position: fi
 .visual-after { position: absolute; inset: 0; }
 .visual-slider { width: 100%; margin-top: 8px; }
 .visual-diff figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+.diff-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; padding: 10px; border: 1px solid var(--edge); border-radius: 8px; background: #11161d; font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.82rem; }
+.gate-checks { list-style: none; padding: 0; font-size: 0.85rem; }
+.gate-checks li { padding: 3px 0; color: var(--muted); }
+.decision-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.decision { padding: 7px 10px; border: 1px solid var(--edge); border-radius: 8px; background: #11161d; color: var(--fg); cursor: pointer; }
+.decision:disabled { opacity: 0.45; cursor: not-allowed; }
+.decision-status { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; margin: 0; }

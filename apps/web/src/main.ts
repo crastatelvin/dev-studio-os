@@ -14,11 +14,18 @@ export const APP_NAME = "Dev Studio OS";
 
 const store = new LiveStore();
 
-function wsUrl(): string {
+async function wsUrl(): Promise<string | null> {
   const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
   const token = window.localStorage.getItem("studio.humanToken") ?? "";
-  const query = token ? `?token=${encodeURIComponent(token)}` : "";
-  return `${scheme}//${window.location.host}/ws${query}`;
+  if (!token) return null;
+  const response = await fetch("/api/v1/ws-ticket", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) return null;
+  const payload = (await response.json()) as { ticket?: string };
+  if (typeof payload.ticket !== "string") return null;
+  return `${scheme}//${window.location.host}/ws?ticket=${encodeURIComponent(payload.ticket)}`;
 }
 
 function render(root: HTMLElement, route: Route): void {
@@ -38,24 +45,41 @@ function render(root: HTMLElement, route: Route): void {
   main.append(heading);
   root.append(nav, main);
   if (route.name === "board") {
-    void fetchTickets().then((tickets: TicketRow[]) => renderBoard(main, tickets));
+    void fetchTickets()
+      .then((tickets: TicketRow[]) => renderBoard(main, tickets))
+      .catch((error: unknown) => showError(main, error));
   }
   if (route.name === "cockpit") {
-    void fetchCockpit(route.ticketId).then(({ ticket, stages, tamper, visual }) =>
-      renderCockpit(main, ticket, stages, tamper, visual),
-    );
+    void fetchCockpit(route.ticketId)
+      .then(({ ticket, stages, tamper, visual, spec, diff, checks }) =>
+        renderCockpit(main, ticket, stages, tamper, visual, spec, diff, checks, () =>
+          render(document.body, route),
+        ),
+      )
+      .catch((error: unknown) => showError(main, error));
   }
   if (route.name === "inbox") {
-    void loadInbox(main);
+    void loadInbox(main).catch((error: unknown) => showError(main, error));
   } else {
     inboxState = null;
   }
   if (route.name === "team") {
-    void fetchTeam().then((team) => renderTeam(main, team));
+    void fetchTeam()
+      .then((team) => renderTeam(main, team))
+      .catch((error: unknown) => showError(main, error));
   }
   if (route.name === "metrics") {
-    void Promise.all([fetchMetrics(), verifyChain()]).then(([m, chain]) => renderMetrics(main, m, chain));
+    void Promise.all([fetchMetrics(), verifyChain()])
+      .then(([m, chain]) => renderMetrics(main, m, chain))
+      .catch((error: unknown) => showError(main, error));
   }
+}
+
+function showError(main: HTMLElement, error: unknown): void {
+  const node = document.createElement("p");
+  node.className = "emptyset";
+  node.textContent = `Failed to load: ${error instanceof Error ? error.message : String(error)}`;
+  main.append(node);
 }
 
 function navigate(route: Route): void {
@@ -104,6 +128,15 @@ export function start(): void {
   const current = parseRoute(window.location.pathname);
   render(document.body, current);
   window.addEventListener("popstate", () => render(document.body, parseRoute(window.location.pathname)));
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!(target instanceof HTMLAnchorElement)) return;
+    if (target.target && target.target !== "_self") return;
+    const href = target.getAttribute("href");
+    if (!href || !href.startsWith("/") || href.startsWith("//") || href.startsWith("/api/")) return;
+    event.preventDefault();
+    navigate(parseRoute(new URL(target.href).pathname));
+  });
   bindShortcuts(window, {
     "mod+k": () => {
       void fetchTickets().then((tickets) => {
@@ -117,10 +150,17 @@ export function start(): void {
     "2": () => navigate({ name: "inbox" }),
     "3": () => navigate({ name: "metrics" }),
   });
-  store.connect(wsUrl());
   store.onStateChange((state) => {
     document.body.dataset.connection = state;
   });
+  void wsUrl()
+    .then((url) => {
+      if (url) store.connect(url);
+      else document.body.dataset.connection = "closed";
+    })
+    .catch(() => {
+      document.body.dataset.connection = "closed";
+    });
 }
 
 if (typeof window !== "undefined") start();

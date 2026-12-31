@@ -55,6 +55,17 @@
             "title": "Duration Ms",
             "type": "integer"
           },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -78,6 +89,17 @@
             ],
             "title": "Output Tail"
           },
+          "stage_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Run Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -85,9 +107,11 @@
         },
         "required": [
           "id",
+          "stage_run_id",
           "name",
           "kind",
           "status",
+          "exit_code",
           "duration_ms",
           "output_tail"
         ],
@@ -1748,7 +1772,7 @@
         ]
       },
       "post": {
-        "description": "Register a repository.\n\n``local_path`` is stored as given and validated when a worktree is created\nagainst it; the API does not touch the filesystem from a request handler.",
+        "description": "Register a repository, rejecting traversal and disallowed roots.",
         "operationId": "create_repository_api_v1_repositories_post",
         "parameters": [
           {
@@ -2086,6 +2110,100 @@
         ]
       }
     },
+    "/api/v1/tickets/{ticket_id}/checks": {
+      "get": {
+        "description": "All persisted gate checks for this ticket, newest stage run last.",
+        "operationId": "list_ticket_checks_api_v1_tickets__ticket_id__checks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CheckResultOut"
+                  },
+                  "title": "Response List Ticket Checks Api V1 Tickets  Ticket Id  Checks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ticket Checks",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/diff": {
+      "get": {
+        "description": "Return the ticket worktree diff as inert text for the cockpit.",
+        "operationId": "get_ticket_diff_api_v1_tickets__ticket_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Ticket Diff Api V1 Tickets  Ticket Id  Diff Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticket Diff",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
     "/api/v1/tickets/{ticket_id}/moves": {
       "get": {
         "description": "What this actor may do next. Lets the UI offer only legal actions.",
@@ -2208,6 +2326,51 @@
         "summary": "Run Stage",
         "tags": [
           "stages"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/spec": {
+      "get": {
+        "description": "Return the latest approved Architect spec for the cockpit.",
+        "operationId": "get_ticket_spec_api_v1_tickets__ticket_id__spec_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Ticket Spec Api V1 Tickets  Ticket Id  Spec Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticket Spec",
+        "tags": [
+          "tickets"
         ]
       }
     },
@@ -2435,6 +2598,58 @@
         "summary": "Get Visual Diff",
         "tags": [
           "visual"
+        ]
+      }
+    },
+    "/api/v1/ws-ticket": {
+      "post": {
+        "description": "Mint a short-lived, single-use ticket for the cockpit WebSocket.",
+        "operationId": "issue_ws_ticket_api_v1_ws_ticket_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Issue Ws Ticket Api V1 Ws Ticket Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Ws Ticket",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -2877,7 +3092,7 @@
         ]
       },
       "post": {
-        "description": "Register a repository.\n\n``local_path`` is stored as given and validated when a worktree is created\nagainst it; the API does not touch the filesystem from a request handler.",
+        "description": "Register a repository, rejecting traversal and disallowed roots.",
         "operationId": "create_repository_repositories_post",
         "parameters": [
           {
@@ -3215,6 +3430,100 @@
         ]
       }
     },
+    "/tickets/{ticket_id}/checks": {
+      "get": {
+        "description": "All persisted gate checks for this ticket, newest stage run last.",
+        "operationId": "list_ticket_checks_tickets__ticket_id__checks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CheckResultOut"
+                  },
+                  "title": "Response List Ticket Checks Tickets  Ticket Id  Checks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ticket Checks",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}/diff": {
+      "get": {
+        "description": "Return the ticket worktree diff as inert text for the cockpit.",
+        "operationId": "get_ticket_diff_tickets__ticket_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Ticket Diff Tickets  Ticket Id  Diff Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticket Diff",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
     "/tickets/{ticket_id}/moves": {
       "get": {
         "description": "What this actor may do next. Lets the UI offer only legal actions.",
@@ -3337,6 +3646,51 @@
         "summary": "Run Stage",
         "tags": [
           "stages"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}/spec": {
+      "get": {
+        "description": "Return the latest approved Architect spec for the cockpit.",
+        "operationId": "get_ticket_spec_tickets__ticket_id__spec_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Ticket Spec Tickets  Ticket Id  Spec Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticket Spec",
+        "tags": [
+          "tickets"
         ]
       }
     },
@@ -3632,6 +3986,58 @@
         "summary": "Github Webhook",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/ws-ticket": {
+      "post": {
+        "description": "Mint a short-lived, single-use ticket for the cockpit WebSocket.",
+        "operationId": "issue_ws_ticket_ws_ticket_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Issue Ws Ticket Ws Ticket Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Ws Ticket",
+        "tags": [
+          "auth"
         ]
       }
     }

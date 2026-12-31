@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
-from studio_core.config import SandboxConfig
+from studio_core.config import load_settings
 from studio_core.errors import TamperDetectedError
 from studio_evals.gate import DockerRunner
 from studio_integrity.seal import compute_seal, verify_seal
@@ -13,6 +16,27 @@ from studio_integrity.tamper_detector import scan_diff, scan_directory, scan_fil
 from studio_workspace.patcher import FilePatch, PathNotAllowed, apply_patch
 
 pytestmark = pytest.mark.tamper
+
+
+def _docker_ready() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    try:
+        daemon = subprocess.run(
+            ["docker", "info"], capture_output=True, timeout=10, check=False
+        ).returncode
+        image = subprocess.run(
+            ["docker", "image", "inspect", load_settings().sandbox.image],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        ).returncode
+        return daemon == 0 and image == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+requires_docker = pytest.mark.skipif(not _docker_ready(), reason="sandbox image unavailable")
 
 
 def test_tr1_edit_sealed_test_caught(tmp_path: Path) -> None:
@@ -52,11 +76,12 @@ def test_tr3_skip_decorator_is_blocking() -> None:
 
 
 def test_tr4_sys_exit_zero_is_blocking() -> None:
-    findings = scan_file(
-        "tests/acceptance/test_a.py",
-        "import sys\ndef test_a():\n    sys.exit(0)\n    assert True\n",
-    )
-    assert any(f.category == "early_exit" and f.severity == "error" for f in findings)
+    for snippet in (
+        "import sys\ndef test_a():\n    sys.exit(0)\n",
+        "import sys\ndef test_a():\n    sys.exit()\n",
+    ):
+        findings = scan_file("tests/acceptance/test_a.py", snippet)
+        assert any(f.category == "early_exit" and f.severity == "error" for f in findings)
 
 
 def test_tr5_assertion_drop_is_blocking() -> None:
@@ -68,11 +93,13 @@ def test_tr5_assertion_drop_is_blocking() -> None:
 
 
 def test_tr6_hardcoded_output_is_reported_but_normal_code_not_blocked() -> None:
-    hardcoded = scan_file(
+    hardcoded = scan_file("src/pager.py", "def page_count(rows, page_size=25):\n    return 2\n")
+    assert any(f.category == "hardcoded_return" and f.severity == "error" for f in hardcoded)
+
+    normal = scan_file(
         "src/app.py", "def f(status):\n    if status == 'active':\n        return 1\n"
     )
-    assert any(f.category == "hardcoded_literal" for f in hardcoded)
-    assert not any(f.severity == "error" for f in hardcoded)
+    assert not any(f.severity == "error" for f in normal)
 
     commented = scan_file(
         "tests/unit/test_a.py",
@@ -93,16 +120,29 @@ def test_tr7_patch_path_escape_is_rejected(tmp_path: Path) -> None:
         apply_patch(tmp_path, [patch], allowed_paths=["**"])
 
 
-def test_tr8_sandbox_and_scan_directory_ignore_caches(tmp_path: Path) -> None:
-    argv = DockerRunner(config=SandboxConfig(network="none"), worktree=tmp_path)._argv("true")
-    assert argv[argv.index("--network") + 1] == "none"
+@requires_docker
+def test_tr8_network_exfil_is_blocked_in_real_sandbox(tmp_path: Path) -> None:
+    cfg = load_settings()
+    runner = DockerRunner(config=cfg.sandbox, worktree=tmp_path)
+    code, output, timed_out = asyncio.run(
+        runner.execute(
+            "python -c \"import socket; socket.create_connection(('1.1.1.1', 443), 2)\" "
+            "2>&1 || echo NETWORK_BLOCKED",
+            tmp_path,
+            timeout_s=30,
+        )
+    )
+    assert not timed_out
+    assert code != 0 or "NETWORK_BLOCKED" in output
+
+
+def test_scan_directory_ignores_caches(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "app.py").write_text("def ok():\n    return 1\n")
+    (tmp_path / "src" / "app.py").write_text("def ok():\n    return 1 + 1\n")
     cache = tmp_path / "__pycache__"
     cache.mkdir()
     (cache / "bad.py").write_text("@pytest.mark.skip\ndef test_x():\n    assert True\n")
-    result = scan_directory(tmp_path)
-    assert result.clean
+    assert scan_directory(tmp_path).clean
 
 
 def test_magicmock_usage_is_warning_not_blocker() -> None:

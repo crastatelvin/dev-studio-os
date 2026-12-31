@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
-from studio_core.enums import TicketState
-from studio_db.models import Ticket
+from sqlalchemy import select
+from studio_core.enums import Role, StageOutcome, TicketState
+from studio_core.errors import NotFoundError
+from studio_db.blobstore import BlobStore
+from studio_db.models import Repository, StageRun, Ticket
+from studio_employees.schemas import SpecContract
+from studio_employees.spec_guard import classify
 from studio_orchestrator.tickets import TicketService
+from studio_workspace.worktree import WorktreeManager
 
 from studio_api.deps import HumanDep, SessionDep, SettingsDep
 from studio_api.schemas import (
@@ -81,6 +88,45 @@ async def list_tickets(
 @router.get("/{ticket_id}", response_model=TicketOut)
 async def get_ticket(ticket_id: str, session: SessionDep) -> Ticket:
     return await TicketService(session).get(ticket_id)
+
+
+@router.get("/{ticket_id}/spec")
+async def get_ticket_spec(
+    ticket_id: str, session: SessionDep, cfg: SettingsDep
+) -> dict[str, object]:
+    """Return the latest approved Architect spec for the cockpit."""
+    await TicketService(session).get(ticket_id)
+    run = await session.scalar(
+        select(StageRun)
+        .where(
+            StageRun.ticket_id == ticket_id,
+            StageRun.role == Role.ARCHITECT.value,
+            StageRun.outcome == StageOutcome.OK.value,
+        )
+        .order_by(StageRun.created_at.desc(), StageRun.id.desc())
+        .limit(1)
+    )
+    if run is None or run.response_blob is None:
+        raise NotFoundError(f"ticket {ticket_id} has no recorded spec")
+    text = await BlobStore(cfg.blob_dir).get_text(session, run.response_blob)
+    contract = classify(text)
+    if not isinstance(contract, SpecContract):
+        raise NotFoundError(f"ticket {ticket_id} has no recorded spec")
+    return contract.model_dump(mode="json")
+
+
+@router.get("/{ticket_id}/diff")
+async def get_ticket_diff(ticket_id: str, session: SessionDep, cfg: SettingsDep) -> dict[str, str]:
+    """Return the ticket worktree diff as inert text for the cockpit."""
+    ticket = await TicketService(session).get(ticket_id)
+    repo = await session.get(Repository, ticket.repo_id)
+    if repo is None:
+        return {"diff": ""}
+    try:
+        worktree = WorktreeManager(Path(repo.local_path), Path(cfg.worktree_root)).get(ticket_id)
+        return {"diff": worktree.diff() if worktree is not None else ""}
+    except Exception:  # noqa: BLE001 - a missing worktree is an empty diff for the UI
+        return {"diff": ""}
 
 
 @router.post("/{ticket_id}/transition", response_model=TransitionOut)

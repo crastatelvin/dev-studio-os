@@ -473,3 +473,29 @@ async def test_write_endpoints_require_human_auth(
         assert (
             await http.post("/tickets/missing/run", params={"role": "architect"})
         ).status_code == 403
+
+
+async def test_ws_ticket_requires_human_auth_and_mints_short_lived_ticket(
+    settings: Settings, database: Database
+) -> None:
+    app = create_app(settings=settings, database=database)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://studio") as http:
+        assert (await http.post("/api/v1/ws-ticket")).status_code == 403
+        response = await http.post("/api/v1/ws-ticket", headers=HUMAN_AUTH)
+        assert response.status_code == 200
+        body = response.json()
+        assert isinstance(body["ticket"], str) and "." in body["ticket"]
+        assert body["expires_in"] == 60
+
+
+async def test_repository_local_path_validation(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STUDIO_ALLOWED_REPO_ROOTS", "/tmp/allowed-root")
+    assert (
+        await client.post("/repositories", json={"name": "x", "local_path": "/tmp/../etc"})
+    ).status_code == 422
+    assert (
+        await client.post("/repositories", json={"name": "x", "local_path": "/etc"})
+    ).status_code == 422

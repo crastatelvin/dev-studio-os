@@ -54,16 +54,30 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.litellm.port }}
+    {{- range .Values.networkPolicy.databaseCidrs }}
     - to:
         - ipBlock:
-            cidr: 0.0.0.0/0
+            cidr: {{ . | quote }}
       ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.databasePort }}
+          port: {{ $.Values.networkPolicy.databasePort }}
+    {{- end }}
+    {{- range .Values.networkPolicy.otelCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.externalHttpsPort }}
+          port: {{ $.Values.networkPolicy.otelPort }}
+    {{- end }}
+    {{- range .Values.networkPolicy.externalEgressCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.otelPort }}
+          port: {{ $.Values.networkPolicy.externalHttpsPort }}
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -99,16 +113,30 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.litellm.port }}
+    {{- range .Values.networkPolicy.databaseCidrs }}
     - to:
         - ipBlock:
-            cidr: 0.0.0.0/0
+            cidr: {{ . | quote }}
       ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.databasePort }}
+          port: {{ $.Values.networkPolicy.databasePort }}
+    {{- end }}
+    {{- range .Values.networkPolicy.otelCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.externalHttpsPort }}
+          port: {{ $.Values.networkPolicy.otelPort }}
+    {{- end }}
+    {{- range .Values.networkPolicy.externalEgressCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
         - protocol: TCP
-          port: {{ .Values.networkPolicy.otelPort }}
+          port: {{ $.Values.networkPolicy.externalHttpsPort }}
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

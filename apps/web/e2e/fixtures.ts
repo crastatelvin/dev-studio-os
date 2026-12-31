@@ -38,6 +38,22 @@ export const TICKET_DETAIL = {
   pr_url: "https://github.com/acme/demo/pull/7",
 };
 
+export const SPEC = {
+  goal: "Add pagination helper to the pager module",
+  requirements: [
+    { id: "R1", text: "paginate returns requested slice", observable_check: "pytest test_paginate" },
+  ],
+  allowed_paths: ["src/**"],
+  test_plan: ["tests/acceptance/test_pager_paginate.py"],
+};
+
+export const CHECKS = [
+  { id: "check-1", name: "pytest-acceptance", kind: "acceptance", status: "pass", exit_code: 0, output_tail: "1 passed" },
+  { id: "check-2", name: "ruff", kind: "lint", status: "pass", exit_code: 0, output_tail: "All checks passed" },
+];
+
+export const DIFF_TEXT = "--- a/src/pager.py\n+++ b/src/pager.py\n@@ -1 +1 @@\n-return rows // page_size\n+return (rows + page_size - 1) // page_size\n";
+
 export const STAGES = [
   {
     id: "stage-1",
@@ -165,7 +181,7 @@ export const METRICS = {
 };
 
 export async function mockStudio(page: Page): Promise<void> {
-  await page.routeWebSocket(/\/ws$/, () => {});
+  await page.routeWebSocket(/\/ws/, () => {});
   await page.route("**/api/v1/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -174,7 +190,11 @@ export async function mockStudio(page: Page): Promise<void> {
 
     if (path === "/api/v1/tickets") return json(TICKETS);
     if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
+    if (path === "/api/v1/tickets/ticket-1/spec") return json(SPEC);
+    if (path === "/api/v1/tickets/ticket-1/diff") return json({ diff: DIFF_TEXT });
+    if (path === "/api/v1/tickets/ticket-1/checks") return json(CHECKS);
     if (path === "/api/v1/tickets/ticket-1/stages") return json(STAGES);
+    if (path === "/api/v1/ws-ticket") return json({ ticket: "test-ws-ticket", expires_in: 60 });
     if (path === "/api/v1/tickets/ticket-1/visual-diff") return json(VISUAL_DIFF);
     if (path.startsWith("/api/v1/blobs/")) {
       const svg =
@@ -190,6 +210,7 @@ export async function mockStudio(page: Page): Promise<void> {
       return json(ticketId === null ? ESCALATIONS : ESCALATIONS.filter((e) => e.ticket_id === ticketId));
     }
     if (path.endsWith("/answer")) return json({ ...ESCALATIONS[0], status: "answered" });
+    if (path.endsWith("/transition")) return json({ id: "ticket-1", status: "MERGING" });
     if (path === "/api/v1/team") return json(TEAM);
     if (path === "/api/v1/evals") return json(EVALS);
     if (path === "/api/v1/metrics") return json(METRICS);

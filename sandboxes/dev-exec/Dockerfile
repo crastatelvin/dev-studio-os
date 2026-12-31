@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Pre-cache Python toolchain (no runtime installs — DS-04).
 RUN pip install --no-cache-dir \
       pytest==9.2.0 pytest-asyncio==1.5.0 ruff==0.17.8 mypy==1.14.1 \
-      bandit semgrep
+      bandit==1.9.4 semgrep==1.190.0
 
 # Ship the Semgrep rules inside the image at BUILD time.
 # `semgrep scan --config=auto` resolves rulesets over the network on every run, which
@@ -56,11 +56,15 @@ RUN if [ -n "$(find /opt/semgrep/rules -type f ! -perm -o=r)" ]; then \
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g typescript vitest
+    && npm install -g typescript@7.1.2 vitest@5.1.2
 
-# gitleaks
-RUN curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.23.1/gitleaks_8.23.1_linux_x64.tar.gz \
-      | tar -xz -C /usr/local/bin gitleaks
+# gitleaks (pinned release archive verified by SHA-256)
+RUN curl -fsSL -o /tmp/gitleaks.tar.gz \
+      https://github.com/gitleaks/gitleaks/releases/download/v8.23.1/gitleaks_8.23.1_linux_x64.tar.gz \
+    && echo "6fac0fe2602d8aeaf5135b7a957bbac27984b1ad14def0574be0e115e3d73252  /tmp/gitleaks.tar.gz" \
+      | sha256sum -c - \
+    && tar -xz -C /usr/local/bin gitleaks \
+    && rm -f /tmp/gitleaks.tar.gz
 
 # Non-root execution user.
 RUN groupadd -g 10001 studio && useradd -u 10001 -g 10001 -m -s /bin/bash studio

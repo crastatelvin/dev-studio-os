@@ -37,6 +37,8 @@ from studio_api.routes.tickets import router as tickets_router
 from studio_api.routes.trust import router as trust_router
 from studio_api.routes.visual import router as visual_router
 from studio_api.routes.webhooks import router as webhooks_router
+from studio_api.routes.ws import router as ws_router
+from studio_api.ws_auth import verify_ws_ticket
 
 # Domain errors map to HTTP status once, here, rather than by every handler. The
 # `code` the client sees is the stable StudioError code, not a bespoke string.
@@ -127,6 +129,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.hub = EventHub(
         coalesce_ms=(settings.studio.ws_coalesce_ms if settings is not None else 16)
     )
+    app.state.ws_tickets_used = set()
     app.include_router(health_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)
@@ -140,6 +143,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(visual_router)
     app.include_router(prometheus_router)
     app.include_router(webhooks_router)
+    app.include_router(ws_router)
     # The versioned surface the cockpit and external clients target. The unprefixed
     # routes stay for the existing CLI/tests during the transition.
     for versioned in (
@@ -154,6 +158,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         evals_router,
         trust_router,
         visual_router,
+        ws_router,
     ):
         app.include_router(versioned, prefix="/api/v1")
     _websocket_route(app)
@@ -165,15 +170,21 @@ def _websocket_route(app: FastAPI) -> None:
     async def events(websocket: WebSocket) -> None:
         """Stream coalesced event frames to one cockpit client."""
         settings: Settings = websocket.app.state.settings
-        token = websocket.query_params.get("token")
         authorization = websocket.headers.get("authorization")
-        if token and not authorization:
-            authorization = f"Bearer {token}"
-        try:
-            await require_human_auth(settings, authorization)
-        except ForbiddenError:
-            await websocket.close(code=1008)
-            return
+        authorized = False
+        if authorization:
+            try:
+                await require_human_auth(settings, authorization)
+                authorized = True
+            except ForbiddenError:
+                authorized = False
+        if not authorized:
+            ticket = websocket.query_params.get("ticket")
+            if not ticket or not verify_ws_ticket(
+                settings, ticket, websocket.app.state.ws_tickets_used
+            ):
+                await websocket.close(code=1008)
+                return
         await websocket.accept()
         hub: EventHub = websocket.app.state.hub
         queue = hub.subscribe()

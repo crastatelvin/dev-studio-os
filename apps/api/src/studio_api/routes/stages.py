@@ -39,7 +39,7 @@ async def list_stage_runs(
     rows = await session.execute(
         select(StageRun)
         .where(StageRun.ticket_id == ticket_id)
-        .order_by(StageRun.started_at.asc())
+        .order_by(StageRun.started_at.asc(), StageRun.id.asc())
         .limit(limit)
     )
     return list(rows.scalars().all())
@@ -53,7 +53,18 @@ async def list_checks(ticket_id: str, stage_run_id: str, session: SessionDep) ->
     rows = await session.execute(
         select(CheckResult)
         .where(CheckResult.ticket_id == ticket_id, CheckResult.stage_run_id == stage_run_id)
-        .order_by(CheckResult.created_at.asc())
+        .order_by(CheckResult.created_at.asc(), CheckResult.id.asc())
+    )
+    return list(rows.scalars().all())
+
+
+@router.get("/tickets/{ticket_id}/checks", response_model=list[CheckResultOut])
+async def list_ticket_checks(ticket_id: str, session: SessionDep) -> list[CheckResult]:
+    """All persisted gate checks for this ticket, newest stage run last."""
+    rows = await session.execute(
+        select(CheckResult)
+        .where(CheckResult.ticket_id == ticket_id)
+        .order_by(CheckResult.created_at.asc(), CheckResult.id.asc())
     )
     return list(rows.scalars().all())
 

@@ -50,6 +50,10 @@ networkPolicy:
   databasePort: 5432
   otelPort: 4317
   externalHttpsPort: 443
+  # Explicit allow-lists; empty means no egress on that port.
+  databaseCidrs: []
+  otelCidrs: []
+  externalEgressCidrs: []
 
 litellm:
   enabled: true
@@ -62,8 +66,11 @@ litellm:
 worker:
   enabled: true
   replicaCount: 1
+  # Never default-mount /var/run/docker.sock: it is root-equivalent host access.
+  # Production clusters must use a remote/gVisor/Firecracker sandbox runner or a Job
+  # launcher rather than a host Docker socket.
   dockerSocket:
-    enabled: true
+    enabled: false
     path: /var/run/docker.sock
 
 persistence:
