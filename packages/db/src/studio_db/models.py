@@ -130,6 +130,16 @@ class Ticket(Base, TimestampMixin):
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     deadline_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # --- stacked PR split (D-4.5) ---
+    # A large ticket is split into ordered sub-tickets linked back to the parent.
+    # Each slice after the first waits for its predecessor to merge.
+    parent_ticket_id: Mapped[str | None] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE")
+    )
+    depends_on_ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"))
+    stack_index: Mapped[int | None] = mapped_column(Integer)
+    stack_total: Mapped[int | None] = mapped_column(Integer)
+
     repository: Mapped[Repository] = relationship(back_populates="tickets")
     stage_runs: Mapped[list[StageRun]] = relationship(
         back_populates="ticket", cascade="all, delete-orphan"

@@ -93,6 +93,10 @@ class TicketOut(BaseModel):
     pr_url: str | None
     merged_commit: str | None
     blocked_reason: str | None
+    parent_ticket_id: str | None = None
+    depends_on_ticket_id: str | None = None
+    stack_index: int | None = None
+    stack_total: int | None = None
     created_at: dt.datetime
     started_at: dt.datetime | None
     finished_at: dt.datetime | None

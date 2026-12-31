@@ -919,6 +919,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "depends_on_ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depends On Ticket Id"
+          },
           "external_id": {
             "anyOf": [
               {
@@ -973,6 +984,17 @@
             ],
             "title": "Merged Commit"
           },
+          "parent_ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Ticket Id"
+          },
           "pr_url": {
             "anyOf": [
               {
@@ -995,6 +1017,28 @@
           "risk_tier": {
             "title": "Risk Tier",
             "type": "string"
+          },
+          "stack_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Index"
+          },
+          "stack_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Total"
           },
           "started_at": {
             "anyOf": [

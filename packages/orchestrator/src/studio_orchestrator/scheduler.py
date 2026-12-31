@@ -30,6 +30,7 @@ class QueuedTicket:
 
     ticket_id: str
     path_globs: tuple[str, ...]
+    depends_on: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -41,6 +42,7 @@ class ScheduleReport:
     failed: list[str] = field(default_factory=list)
     deferred_wip_cap: list[str] = field(default_factory=list)
     deferred_path_lock: list[str] = field(default_factory=list)
+    deferred_dependency: list[str] = field(default_factory=list)
     halted: bool = False
 
 
@@ -59,19 +61,34 @@ class Scheduler:
         execute: Callable[[str], Awaitable[None]],
         max_parallel: int = 4,
         halt_budget_ms: int = 250,
+        dependencies_ready: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         self.wip_cap = wip_cap
         self.ready_for_human = ready_for_human
         self.execute = execute
         self.max_parallel = max_parallel
         self.halt_budget_ms = halt_budget_ms
+        self._dependencies_ready = dependencies_ready
         self._queue: list[QueuedTicket] = []
         self._active: dict[str, asyncio.Task[None]] = {}
         self._active_globs: dict[str, tuple[str, ...]] = {}
+        self._completed_ids: set[str] = set()
         self._halted = False
 
-    def enqueue(self, ticket_id: str, path_globs: Sequence[str]) -> None:
-        self._queue.append(QueuedTicket(ticket_id=ticket_id, path_globs=tuple(path_globs)))
+    def enqueue(
+        self,
+        ticket_id: str,
+        path_globs: Sequence[str],
+        *,
+        depends_on: Sequence[str] = (),
+    ) -> None:
+        self._queue.append(
+            QueuedTicket(
+                ticket_id=ticket_id,
+                path_globs=tuple(path_globs),
+                depends_on=tuple(depends_on),
+            )
+        )
 
     @property
     def active(self) -> tuple[str, ...]:
@@ -104,6 +121,7 @@ class Scheduler:
                         report.failed.append(ticket_id)
                     else:
                         report.completed.append(ticket_id)
+                        self._completed_ids.add(ticket_id)
             if report.halted:
                 break
 
@@ -124,10 +142,19 @@ class Scheduler:
                 report.deferred_wip_cap.extend(t.ticket_id for t in self._queue)
                 del self._queue[:]
                 return
-            admitted = self._next_admissible()
+            admitted, blocked = await self._pick_admissible()
             if admitted is None:
-                # Every queued ticket overlaps something running. Wait for a lock
-                # rather than deferring: the conflict is temporary by construction.
+                if not self._active:
+                    blocked_ids = set(blocked)
+                    report.deferred_dependency.extend(
+                        t.ticket_id for t in self._queue if t.ticket_id in blocked_ids
+                    )
+                    report.deferred_path_lock.extend(
+                        t.ticket_id for t in self._queue if t.ticket_id not in blocked_ids
+                    )
+                    del self._queue[:]
+                # Otherwise a running ticket can still release a dependency or path
+                # lock; wait for it rather than deferring permanently.
                 return
             self._queue.remove(admitted)
             self._active_globs[admitted.ticket_id] = admitted.path_globs
@@ -136,12 +163,30 @@ class Scheduler:
             )
             report.started.append(admitted.ticket_id)
 
-    def _next_admissible(self) -> QueuedTicket | None:
+    async def _pick_admissible(self) -> tuple[QueuedTicket | None, list[str]]:
+        blocked: list[str] = []
         for item in self._queue:
             if any(_conflicts(item.path_globs, globs) for globs in self._active_globs.values()):
                 continue
-            return item
-        return None
+            if not await self._dependencies_met(item.depends_on):
+                blocked.append(item.ticket_id)
+                continue
+            return item, blocked
+        return None, blocked
+
+    async def _dependencies_met(self, dependencies: Sequence[str]) -> bool:
+        for dependency in dependencies:
+            if dependency in self._completed_ids:
+                continue
+            if dependency in self._active or any(
+                queued.ticket_id == dependency for queued in self._queue
+            ):
+                return False
+            if self._dependencies_ready is not None and not await self._dependencies_ready(
+                dependency
+            ):
+                return False
+        return True
 
     async def _run_one(self, ticket_id: str) -> None:
         await self.execute(ticket_id)

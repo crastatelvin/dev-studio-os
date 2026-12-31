@@ -23,6 +23,7 @@ from studio_db import (
     Escalation,
     Repository,
     StageRun,
+    Ticket,
     sqlite_memory,
 )
 from studio_db.blobstore import BlobStore
@@ -599,3 +600,38 @@ class TestLiveArchitect:
             f"{result.completion.input_tokens} in / {result.completion.output_tokens} out, "
             f"${result.completion.usd_cost:.6f}, {result.completion.latency_ms}ms"
         )
+
+
+SPLIT_SPEC = SPEC.replace(
+    '"split_required": false,', '"split_required": false,\n  "estimated_loc": 900,'
+)
+
+
+class TestStackSplit:
+    async def test_large_estimate_splits_into_ordered_children(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        provider = StubProvider(text=SPLIT_SPEC)
+        async with db.session() as sess:
+            result = await _architect(sess, tmp_path, provider).run(ticket)
+            await sess.commit()
+            assert len(result.spawned_ticket_ids) == 2
+
+        async with db.session() as sess:
+            parent = await TicketService(sess).get(ticket)
+            assert parent.status == TicketState.BLOCKED_HUMAN.value
+            children = list(
+                (
+                    await sess.execute(
+                        select(Ticket)
+                        .where(Ticket.parent_ticket_id == ticket)
+                        .order_by(Ticket.stack_index)
+                    )
+                ).scalars()
+            )
+            assert [c.title.split("(")[-1].rstrip(")") for c in children] == [
+                "PR 1/2",
+                "PR 2/2",
+            ]
+            assert children[0].depends_on_ticket_id is None
+            assert children[1].depends_on_ticket_id == children[0].id

@@ -30,6 +30,7 @@ from studio_db.blobstore import BlobStore
 from studio_db.models import Repository, StageRun, Ticket
 from studio_orchestrator.budget import record_call, require_headroom
 from studio_orchestrator.escalations import raise_escalation
+from studio_orchestrator.splitter import should_split, split_ticket
 from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import BudgetExceededByCall, Completion, Provider
 from studio_routing.retry import RetryPolicy, with_retry
@@ -56,6 +57,7 @@ class DraftResult:
     input_digest: str
     prompt_blob: str
     response_blob: str
+    spawned_ticket_ids: tuple[str, ...] = ()
 
 
 class ArchitectError(ProviderError):
@@ -255,11 +257,20 @@ class Architect:
         # a question parks the ticket for a human, while a malformed or out-of-bounds
         # spec is recorded against it. Either way the money is already spent, so the
         # stage run and ledger row are written before anything is raised.
+        split_children: list[Ticket] = []
         try:
             contract = classify(completion.text)
             if isinstance(contract, EscalationRequest):
                 raise AmbiguousSpecError(contract)
-            self.guard.check(contract)
+            if should_split(contract):
+                # Check lane autonomy on the spec as written, then split it instead of
+                # refusing a split_required spec outright (D-4.5).
+                self.guard.check(
+                    contract.model_copy(update={"split_required": False, "estimated_loc": 0})
+                )
+                split_children = await split_ticket(self.session, ticket, contract)
+            else:
+                self.guard.check(contract)
         except AmbiguousSpecError as exc:
             return await self._refuse(
                 ticket,
@@ -292,7 +303,9 @@ class Architect:
             attempt=attempt,
             input_digest=digest,
             state_from=TicketState.SPEC_DRAFTING.value,
-            state_to=TicketState.SPEC_REVIEW.value,
+            state_to=(
+                TicketState.BLOCKED_HUMAN.value if split_children else TicketState.SPEC_REVIEW.value
+            ),
             outcome=StageOutcome.OK.value,
             model_id=completion.model_id,
             model_family=self.settings.models.family("architect"),
@@ -322,14 +335,24 @@ class Architect:
             usage={"raw_usage": completion.raw.get("usage")},
         )
 
-        await self.tickets.transition(
-            ticket.id,
-            TicketState.SPEC_REVIEW,
-            actor=Role.ARCHITECT.value,
-            model_id=completion.model_id,
-            model_family=self.settings.models.family("architect"),
-            provider=completion.provider,
-        )
+        if split_children:
+            await self.tickets.transition(
+                ticket.id,
+                TicketState.BLOCKED_HUMAN,
+                actor=Role.ARCHITECT.value,
+                reason=f"split into {len(split_children)} stacked sub-tickets",
+                blocked_reason="SPLIT_STACK",
+                last_error_text=f"split into {len(split_children)} stacked sub-tickets",
+            )
+        else:
+            await self.tickets.transition(
+                ticket.id,
+                TicketState.SPEC_REVIEW,
+                actor=Role.ARCHITECT.value,
+                model_id=completion.model_id,
+                model_family=self.settings.models.family("architect"),
+                provider=completion.provider,
+            )
 
         return DraftResult(
             ticket_id=ticket.id,
@@ -340,6 +363,7 @@ class Architect:
             input_digest=digest,
             prompt_blob=prompt_blob,
             response_blob=response_blob,
+            spawned_ticket_ids=tuple(child.id for child in split_children),
         )
 
     async def _refuse(

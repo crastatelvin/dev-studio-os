@@ -87,6 +87,9 @@ class SpecContract(Strict):
     risk_lane: Lane = Lane.L1
     risk_tier: RiskTier = RiskTier.MEDIUM
     split_required: bool = False
+    # Architect's own estimate of changed lines. Above 500 the orchestrator splits the
+    # work into an ordered stack rather than letting one diff breach the appetite.
+    estimated_loc: int = Field(default=0, ge=0)
     test_plan: list[str] = Field(min_length=1)
 
     @field_validator("allowed_paths")
