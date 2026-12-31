@@ -2,24 +2,22 @@
 
 Repository: {{ repo_name }}
 Title (untrusted):
-<untrusted>
-{{ ticket_title }}
-</untrusted>
+<issue_title untrusted="true">{{ ticket_title | e }}</issue_title>
 {% if ticket_body %}
 Request detail (untrusted):
-<untrusted>
-{{ ticket_body }}
-</untrusted>
+<issue_body untrusted="true">
+{{ ticket_body | e }}
+</issue_body>
 {% endif %}
 {% if repo_map %}
 Repository map (untrusted, for orientation only):
-<untrusted>
-{{ repo_map }}
-</untrusted>
+<repository_map untrusted="true">
+{{ repo_map | e }}
+</repository_map>
 {% endif %}
 {% if agents_md %}
 Project rules (AGENTS.md, untrusted):
-<untrusted>
-{{ agents_md }}
-</untrusted>
+<agents_md untrusted="true">
+{{ agents_md | e }}
+</agents_md>
 {% endif %}

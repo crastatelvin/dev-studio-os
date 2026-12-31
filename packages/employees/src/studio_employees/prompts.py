@@ -12,6 +12,7 @@ anyway. Failing loudly costs one retry; the silent variant costs a whole stage.
 
 from __future__ import annotations
 
+import html
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
@@ -99,6 +100,19 @@ def render_for_role(role: str, **context: Any) -> str:
     return render(name, **context)
 
 
+def untrusted_block(tag: str, text: str) -> str:
+    """Wrap attacker-influenced text in an escaped element boundary.
+
+    A closing tag written into an issue body must not be able to end the fence early and
+    become instructions outside it. Escaping the content inside a named element keeps the
+    model's view of where untrusted data starts and ends unambiguous.
+    """
+    safe_tag = "".join(ch for ch in tag if ch.isalnum() or ch in "_-")
+    if not safe_tag:
+        raise PromptError(f"invalid untrusted block tag: {tag!r}")
+    return f'<{safe_tag} untrusted="true">\n{html.escape(text or "")}\n</{safe_tag}>'
+
+
 __all__ = [
     "PROMPT_DIR",
     "ROLE_PROMPTS",
@@ -108,4 +122,5 @@ __all__ = [
     "render",
     "render_for_role",
     "render_turn",
+    "untrusted_block",
 ]

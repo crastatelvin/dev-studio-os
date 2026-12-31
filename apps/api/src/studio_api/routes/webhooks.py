@@ -49,6 +49,8 @@ def verify_signature(secret: str | None, body: bytes, header: str | None) -> boo
         return False
     expected = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
     presented = header.removeprefix("sha256=").strip().lower()
+    if len(presented) != len(expected) or any(ch not in "0123456789abcdef" for ch in presented):
+        return False
     return hmac.compare_digest(expected, presented)
 
 
