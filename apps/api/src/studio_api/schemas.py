@@ -231,3 +231,11 @@ class TeamOut(BaseModel):
     roles: list[RoleOut]
     maker_checker_ok: bool
     lanes: list[LaneOut]
+
+
+class MetricsOut(BaseModel):
+    """Cheap, real cockpit metrics: tickets by status and total recorded spend."""
+
+    tickets_total: int
+    tickets_by_status: dict[str, int]
+    total_cost_usd: float

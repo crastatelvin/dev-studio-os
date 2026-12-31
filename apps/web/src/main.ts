@@ -2,6 +2,7 @@
 import { fetchTickets, renderBoard, type TicketRow } from "./board";
 import { fetchCockpit, renderCockpit } from "./cockpit";
 import { answerEscalation, fetchEscalations, renderInbox } from "./inbox";
+import { fetchMetrics, renderMetrics, verifyChain } from "./metrics";
 import { fetchTeam, renderTeam } from "./team";
 import { NAV, parseRoute, routePath, type Route } from "./router";
 import { bindShortcuts } from "./shortcuts";
@@ -43,6 +44,9 @@ function render(root: HTMLElement, route: Route): void {
   }
   if (route.name === "team") {
     void fetchTeam().then((team) => renderTeam(main, team));
+  }
+  if (route.name === "metrics") {
+    void Promise.all([fetchMetrics(), verifyChain()]).then(([m, chain]) => renderMetrics(main, m, chain));
   }
 }
 

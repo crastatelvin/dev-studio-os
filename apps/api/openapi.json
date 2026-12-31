@@ -299,6 +299,33 @@
         "title": "LegalMovesOut",
         "type": "object"
       },
+      "MetricsOut": {
+        "description": "Cheap, real cockpit metrics: tickets by status and total recorded spend.",
+        "properties": {
+          "tickets_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Tickets By Status",
+            "type": "object"
+          },
+          "tickets_total": {
+            "title": "Tickets Total",
+            "type": "integer"
+          },
+          "total_cost_usd": {
+            "title": "Total Cost Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tickets_total",
+          "tickets_by_status",
+          "total_cost_usd"
+        ],
+        "title": "MetricsOut",
+        "type": "object"
+      },
       "RepositoryCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1152,6 +1179,28 @@
         ]
       }
     },
+    "/api/v1/metrics": {
+      "get": {
+        "description": "Ticket counts by status and the ledger's total spend.",
+        "operationId": "metrics_api_v1_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
     "/api/v1/repositories": {
       "get": {
         "operationId": "list_repositories_api_v1_repositories_get",
@@ -1972,6 +2021,28 @@
         "summary": "Healthz",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Ticket counts by status and the ledger's total spend.",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics",
+        "tags": [
+          "metrics"
         ]
       }
     },
