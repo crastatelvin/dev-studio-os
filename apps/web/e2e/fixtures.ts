@@ -35,6 +35,7 @@ export const TICKET_DETAIL = {
   risk_tier: "medium",
   cost_spent_usd: 0.4213,
   max_cost_usd: 2.5,
+  pr_url: "https://github.com/acme/demo/pull/7",
 };
 
 export const STAGES = [

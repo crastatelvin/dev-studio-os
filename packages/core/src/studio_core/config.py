@@ -181,6 +181,13 @@ class SandboxConfig(BaseModel):
         return v
 
 
+# DS-01: the bot may open/update pull requests, push non-default branches and read
+# issues. Merge, admin, release and workflow permissions are never granted.
+GITHUB_ALLOWED_SCOPES: frozenset[str] = frozenset(
+    {"pull_requests:write", "contents:write", "issues:read"}
+)
+
+
 class GitHubConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -189,6 +196,20 @@ class GitHubConfig(BaseModel):
     labels: dict[str, str] = Field(
         default_factory=lambda: {"todo": "studio:todo", "building": "studio:building"}
     )
+    api_url: str = "https://api.github.com"
+    token_env: str = "GITHUB_TOKEN"  # noqa: S105 - env var name, not a value
+    scopes: list[str] = Field(default_factory=lambda: sorted(GITHUB_ALLOWED_SCOPES))
+
+    @field_validator("scopes")
+    @classmethod
+    def _least_privilege_only(cls, value: list[str]) -> list[str]:
+        normalized = {scope.strip().replace(" ", "").lower() for scope in value}
+        forbidden = sorted(normalized - GITHUB_ALLOWED_SCOPES)
+        if forbidden:
+            raise ValueError(
+                f"DS-01: GitHub credentials must be least-privilege; forbidden scopes: {forbidden}"
+            )
+        return sorted(normalized)
 
 
 class Settings(BaseModel):

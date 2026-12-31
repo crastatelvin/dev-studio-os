@@ -8,6 +8,7 @@ export interface TicketDetail {
   readonly risk_tier: string;
   readonly cost_spent_usd: number;
   readonly max_cost_usd: number;
+  readonly pr_url?: string | null;
 }
 
 export interface StageRow {
@@ -83,6 +84,15 @@ export function renderCockpit(
   const specBody = document.createElement("p");
   specBody.textContent = ticket.title;
   spec.append(specHeading, specBody);
+  if (ticket.pr_url && /^https?:\/\//.test(ticket.pr_url)) {
+    const pr = document.createElement("a");
+    pr.className = "pr-link";
+    pr.href = ticket.pr_url;
+    pr.target = "_blank";
+    pr.rel = "noopener noreferrer";
+    pr.textContent = "Draft pull request";
+    spec.append(pr);
+  }
 
   const diff = document.createElement("article");
   diff.className = "column diff";

@@ -30,6 +30,7 @@ test.describe("five flagship screens", () => {
   test("Review Cockpit renders spec, locked tests, evidence and trace", async ({ page }) => {
     await open(page, "/t/ticket-1", ".cockpit .column");
     await expect(page.locator(".column.spec")).toContainText("Add pagination helper");
+    await expect(page.locator(".pr-link")).toHaveAttribute("href", "https://github.com/acme/demo/pull/7");
     await expect(page.locator(".column.diff")).toContainText("tests/acceptance/ is read-only");
     await expect(page.locator(".column.evidence")).toContainText("Spend: $0.4213 / $2.50");
     await expect(page.locator(".trace-drawer")).toContainText("in 4200 / out 1800 tok");
@@ -132,6 +133,7 @@ test.describe("Phase 3 exit gate", () => {
     await expect(page.locator(".wip-meter")).toBeVisible();
     await page.locator(".card a", { hasText: "Add pagination helper" }).click();
     await expect(page.locator(".column.spec")).toContainText("Add pagination helper");
+    await expect(page.locator(".pr-link")).toHaveAttribute("href", "https://github.com/acme/demo/pull/7");
     await expect(page.locator(".column.diff")).toContainText("tests/acceptance/ is read-only");
     await expect(page.locator(".tamper-banner")).toContainText("Tamper detected");
     await page.locator(".trace-drawer summary").click();
