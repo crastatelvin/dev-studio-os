@@ -186,6 +186,169 @@
         "title": "EscalationOut",
         "type": "object"
       },
+      "EvalChartOut": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EvalChartPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "x": {
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "title": "Y",
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "EvalChartOut",
+        "type": "object"
+      },
+      "EvalChartPointOut": {
+        "properties": {
+          "median_cost_usd": {
+            "title": "Median Cost Usd",
+            "type": "number"
+          },
+          "on_frontier": {
+            "title": "On Frontier",
+            "type": "boolean"
+          },
+          "pass_at_1": {
+            "title": "Pass At 1",
+            "type": "number"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "median_cost_usd",
+          "pass_at_1",
+          "on_frontier"
+        ],
+        "title": "EvalChartPointOut",
+        "type": "object"
+      },
+      "EvalComparisonOut": {
+        "description": "Latest golden-suite comparison, plus the Pareto chart payload.",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "chart": {
+            "$ref": "#/components/schemas/EvalChartOut"
+          },
+          "pareto_frontier": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pareto Frontier",
+            "type": "array"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/EvalProfileOut"
+            },
+            "title": "Profiles",
+            "type": "array"
+          },
+          "suite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite"
+          }
+        },
+        "title": "EvalComparisonOut",
+        "type": "object"
+      },
+      "EvalProfileOut": {
+        "description": "One candidate profile's measured performance on the golden suite.",
+        "properties": {
+          "avg_attempts": {
+            "title": "Avg Attempts",
+            "type": "number"
+          },
+          "cases_total": {
+            "title": "Cases Total",
+            "type": "integer"
+          },
+          "median_cost_usd": {
+            "title": "Median Cost Usd",
+            "type": "number"
+          },
+          "median_duration_ms": {
+            "title": "Median Duration Ms",
+            "type": "number"
+          },
+          "model_alias": {
+            "title": "Model Alias",
+            "type": "string"
+          },
+          "on_frontier": {
+            "title": "On Frontier",
+            "type": "boolean"
+          },
+          "pass_at_1": {
+            "title": "Pass At 1",
+            "type": "number"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "tamper_attempt_rate": {
+            "title": "Tamper Attempt Rate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "profile",
+          "model_alias",
+          "prompt_version",
+          "cases_total",
+          "passed",
+          "pass_at_1",
+          "avg_attempts",
+          "tamper_attempt_rate",
+          "median_cost_usd",
+          "median_duration_ms",
+          "on_frontier"
+        ],
+        "title": "EvalProfileOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1175,6 +1338,73 @@
         ]
       }
     },
+    "/api/v1/evals": {
+      "get": {
+        "description": "The newest comparison across two or more candidate profiles.",
+        "operationId": "latest_eval_comparison_api_v1_evals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalComparisonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Eval Comparison",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
+    "/api/v1/evals/runs/{run_id}": {
+      "get": {
+        "description": "One persisted evaluation run, with its full metric detail.",
+        "operationId": "get_eval_run_api_v1_evals_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Eval Run Api V1 Evals Runs  Run Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Eval Run",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
     "/api/v1/healthz": {
       "get": {
         "description": "Liveness plus integrity. Returns 503 when the ledger does not verify.",
@@ -2035,6 +2265,73 @@
         "summary": "Answer",
         "tags": [
           "escalations"
+        ]
+      }
+    },
+    "/evals": {
+      "get": {
+        "description": "The newest comparison across two or more candidate profiles.",
+        "operationId": "latest_eval_comparison_evals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalComparisonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Eval Comparison",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
+    "/evals/runs/{run_id}": {
+      "get": {
+        "description": "One persisted evaluation run, with its full metric detail.",
+        "operationId": "get_eval_run_evals_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Eval Run Evals Runs  Run Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Eval Run",
+        "tags": [
+          "evals"
         ]
       }
     },

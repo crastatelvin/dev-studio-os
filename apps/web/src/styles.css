@@ -32,3 +32,14 @@ h2 { font-size: 1rem; margin: 0 0 8px; }
 @media (max-width: 390px) { .flow-board { grid-template-columns: 1fr; } body { padding: 8px; } }
 body[data-connection="closed"]::after { content: "Reconnecting…"; position: fixed; bottom: 12px; right: 12px; padding: 6px 10px; border-radius: 9999px; background: #222b37; color: var(--fg); font-size: 12px; }
 .emptyset { color: var(--muted); font-style: italic; }
+.eval-lab { margin-top: 24px; max-width: 100%; overflow-x: auto; }
+.eval-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.9rem; }
+.eval-table caption { text-align: left; color: var(--muted); padding-bottom: 8px; }
+.eval-table th, .eval-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--edge); }
+.eval-table th { color: var(--fg); font-weight: 600; }
+.frontier-badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; background: #103a2a; color: #6ff0bd; font-weight: 600; }
+.frontier-badge.dominated { background: #222b37; color: var(--muted); }
+.pareto-chart { width: 100%; max-width: 420px; height: auto; }
+.pareto-axis { fill: none; stroke: var(--muted); stroke-width: 1; }
+.pareto-point { fill: var(--accent); }
+.pareto-point.frontier { fill: #3ddc97; }

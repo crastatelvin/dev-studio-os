@@ -233,6 +233,47 @@ class TeamOut(BaseModel):
     lanes: list[LaneOut]
 
 
+class EvalProfileOut(BaseModel):
+    """One candidate profile's measured performance on the golden suite."""
+
+    profile: str
+    model_alias: str
+    prompt_version: str
+    cases_total: int
+    passed: int
+    pass_at_1: float
+    avg_attempts: float
+    tamper_attempt_rate: float
+    median_cost_usd: float
+    median_duration_ms: float
+    on_frontier: bool
+
+
+class EvalChartPointOut(BaseModel):
+    profile: str
+    median_cost_usd: float
+    pass_at_1: float
+    on_frontier: bool
+
+
+class EvalChartOut(BaseModel):
+    x: str
+    y: str
+    points: list[EvalChartPointOut] = Field(default_factory=list)
+
+
+class EvalComparisonOut(BaseModel):
+    """Latest golden-suite comparison, plus the Pareto chart payload."""
+
+    suite: str | None = None
+    batch_id: str | None = None
+    profiles: list[EvalProfileOut] = Field(default_factory=list)
+    pareto_frontier: list[str] = Field(default_factory=list)
+    chart: EvalChartOut = Field(
+        default_factory=lambda: EvalChartOut(x="median_cost_usd", y="pass_at_1")
+    )
+
+
 class MetricsOut(BaseModel):
     """Cheap, real cockpit metrics: tickets by status and total recorded spend."""
 

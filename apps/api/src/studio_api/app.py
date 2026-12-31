@@ -25,6 +25,7 @@ from studio_api import __version__
 from studio_api.hub import EventHub
 from studio_api.routes.audit import router as audit_router
 from studio_api.routes.escalations import router as escalations_router
+from studio_api.routes.evals import router as evals_router
 from studio_api.routes.health import router as health_router
 from studio_api.routes.metrics import router as metrics_router
 from studio_api.routes.repositories import router as repositories_router
@@ -130,6 +131,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(escalations_router)
     app.include_router(team_router)
     app.include_router(metrics_router)
+    app.include_router(evals_router)
     app.include_router(webhooks_router)
     # The versioned surface the cockpit and external clients target. The unprefixed
     # routes stay for the existing CLI/tests during the transition.
@@ -142,6 +144,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         escalations_router,
         team_router,
         metrics_router,
+        evals_router,
     ):
         app.include_router(versioned, prefix="/api/v1")
     _websocket_route(app)

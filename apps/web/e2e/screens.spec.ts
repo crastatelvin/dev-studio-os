@@ -59,6 +59,9 @@ test.describe("five flagship screens", () => {
     await expect(page.locator(".maker-checker")).toHaveAttribute("data-ok", "true");
     await expect(page.locator(".roles li")).toHaveCount(5);
     await expect(page.locator(".lane-row")).toHaveCount(2);
+    await expect(page.locator(".eval-profile")).toHaveCount(2);
+    await expect(page.locator(".eval-profile[data-profile='mock-strong@v1']")).toContainText("Pareto");
+    await expect(page.locator(".pareto-chart")).toBeVisible();
   });
 
   test("Metrics screen shows DORA totals and verified audit chain", async ({ page }) => {

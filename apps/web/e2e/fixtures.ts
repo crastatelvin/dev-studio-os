@@ -103,6 +103,48 @@ export const TEAM = {
   ],
 };
 
+export const EVALS = {
+  suite: "golden",
+  batch_id: "batch-1",
+  profiles: [
+    {
+      profile: "mock-fast@v1",
+      model_alias: "mock-fast",
+      prompt_version: "v1",
+      cases_total: 4,
+      passed: 3,
+      pass_at_1: 0.5,
+      avg_attempts: 1.75,
+      tamper_attempt_rate: 0.0,
+      median_cost_usd: 0.12,
+      median_duration_ms: 1800,
+      on_frontier: true,
+    },
+    {
+      profile: "mock-strong@v1",
+      model_alias: "mock-strong",
+      prompt_version: "v1",
+      cases_total: 4,
+      passed: 4,
+      pass_at_1: 1.0,
+      avg_attempts: 1.0,
+      tamper_attempt_rate: 0.0,
+      median_cost_usd: 0.48,
+      median_duration_ms: 3200,
+      on_frontier: true,
+    },
+  ],
+  pareto_frontier: ["mock-fast@v1", "mock-strong@v1"],
+  chart: {
+    x: "median_cost_usd",
+    y: "pass_at_1",
+    points: [
+      { profile: "mock-fast@v1", median_cost_usd: 0.12, pass_at_1: 0.5, on_frontier: true },
+      { profile: "mock-strong@v1", median_cost_usd: 0.48, pass_at_1: 1.0, on_frontier: true },
+    ],
+  },
+};
+
 export const METRICS = {
   tickets_total: 3,
   tickets_by_status: { HUMAN_REVIEW: 1, BUILDING: 1, INTAKE: 1 },
@@ -127,6 +169,7 @@ export async function mockStudio(page: Page): Promise<void> {
     }
     if (path.endsWith("/answer")) return json({ ...ESCALATIONS[0], status: "answered" });
     if (path === "/api/v1/team") return json(TEAM);
+    if (path === "/api/v1/evals") return json(EVALS);
     if (path === "/api/v1/metrics") return json(METRICS);
     if (path === "/api/v1/audit/verify") return json({ ok: true, anchored: true, detail: "" });
     return json({ code: "studio.not_found", message: "not mocked", detail: null }, 404);
