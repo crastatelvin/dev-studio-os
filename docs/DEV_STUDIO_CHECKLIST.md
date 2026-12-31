@@ -136,11 +136,12 @@
 
 ---
 
-## 8. Cross-Cutting Audit Matrix — 9 DB Tables & 8 Tamper Red-Team Gates
+## 8. Cross-Cutting Audit Matrix — Core DB Tables & 8 Tamper Red-Team Gates
 
 ### DB Tables (SQLite WAL ↔ Postgres Parity)
-- [ ] `repositories` · [ ] `employee_profiles` · [ ] `tickets` · [ ] `path_locks` · [ ] `stage_runs`
-- [ ] `gate_checks` · [ ] `escalations` · [ ] `eval_cases` · [ ] `audit_ledger` (`UPDATE/DELETE` revoked!)
+- [x] `repositories` · [x] `tickets` · [x] `path_locks` · [x] `stage_runs` · [x] `check_results` (gate checks)
+- [x] `escalations` · [x] `eval_cases` · [x] `audit_log` (`UPDATE/DELETE` revoked!) · [x] `cost_ledger`
+- [x] Employee role profiles are config/prompt-backed rather than a deployed table; the model module defines 19 tables including the durable queue and symbol embeddings. Verified by metadata inspection and `tests/integration/test_postgres_d51.py`.
 
 ### 8 Tamper Red-Team Gates (`tests/tamper_redteam/`)
 - [x] **TR-1:** Modify sealed acceptance test → `BLOCKED_TAMPER`
@@ -162,7 +163,9 @@
 - [ ] Median Human Review Minutes / Merged PR `<= 5 min`
 - [ ] Post-Merge Revert Rate `<=` Human Baseline
 - [ ] Median All-In Cost / Merged PR `< $2.50` (medium tickets)
-- [ ] `EVAL_BASELINE.md` + `DOGFOOD_REPORT.md` archived
+- [x] `EVAL_BASELINE.md` + `DOGFOOD_REPORT.md` archived
+
+> **Current measured baseline:** 0/10 compressed dogfood tickets reached `HUMAN_REVIEW` at $0.0000 because the available free-tier model routes returned invalid or non-passing output. The KPI thresholds above remain unmet and are recorded honestly in `EVAL_BASELINE.md` and `DOGFOOD_REPORT.md`.
 
 ### Phase Sign-Off Table
 
