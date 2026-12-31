@@ -608,3 +608,38 @@ class SymbolEmbedding(Base, TimestampMixin):
         UniqueConstraint("repo_id", "symbol_key", name="uq_symbol_embedding_identity"),
         Index("ix_symbol_embeddings_repo", "repo_id"),
     )
+
+
+class QueueJob(Base, TimestampMixin):
+    """Durable worker queue row (D-5.3).
+
+    The unique ticket id makes enqueue idempotent and guarantees one active job per
+    ticket. A worker owns a row only while its lease is unexpired; an expired running
+    row is reclaimed rather than re-queued as a second duplicate.
+    """
+
+    __tablename__ = "queue_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    ticket_id: Mapped[str] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    available_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    lease_owner: Mapped[str | None] = mapped_column(String(200))
+    lease_expires_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed')", name="queue_status_valid"
+        ),
+        CheckConstraint("attempts >= 0", name="queue_attempts_nonneg"),
+        Index("ix_queue_jobs_claim", "status", "available_at", "created_at"),
+        Index("ix_queue_jobs_ticket", "ticket_id"),
+    )

@@ -504,5 +504,50 @@ def smoke(
     )
 
 
+@app.command()
+def worker(
+    worker_id: str = typer.Option("studio-worker", "--worker-id"),
+    once: bool = typer.Option(False, "--once", help="Process at most one job and exit"),
+    lease_seconds: int = typer.Option(60, "--lease-seconds"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Process durable queue jobs, resuming tickets from their persisted state."""
+    from studio_evals.gate import make_sandbox_runner
+    from studio_orchestrator.worker import QueueWorker
+    from studio_routing.provider import LiteLLMProvider
+
+    settings = _settings(config)
+
+    async def _work() -> list[Any]:
+        database = Database(str(settings.db_url))
+        try:
+            queue_worker = QueueWorker(
+                database,
+                settings,
+                provider=LiteLLMProvider(settings),
+                runner=make_sandbox_runner(settings.sandbox, Path(settings.worktree_root)),
+                worktree_root=Path(settings.worktree_root),
+                lease_seconds=lease_seconds,
+            )
+            results: list[Any] = []
+            while True:
+                result = await queue_worker.process_one(worker_id)
+                if result is None:
+                    break
+                results.append(result)
+                console.print(
+                    f"[green]{result.ticket_id}[/green] -> {result.final_state}"
+                    + (f" ([red]{result.error}[/red])" if result.error else "")
+                )
+                if once:
+                    break
+            return results
+        finally:
+            await database.close()
+
+    results = _run(_work())
+    console.print(f"processed {len(results)} job(s)")
+
+
 if __name__ == "__main__":
     app()
