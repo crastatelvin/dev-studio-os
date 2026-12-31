@@ -10,6 +10,7 @@ from studio_api.app import create_app
 from studio_core.config import Settings, load_settings
 from studio_core.enums import EscalationStatus
 from studio_db import Database, Repository, sqlite_memory
+from studio_db.models import Escalation
 from studio_employees.schemas import EscalationRequest
 from studio_orchestrator.escalations import raise_escalation
 from studio_orchestrator.tickets import TicketService
@@ -90,3 +91,22 @@ async def test_answering_closes_the_escalation(client: AsyncClient, escalation_i
     assert body["status"] == EscalationStatus.ANSWERED.value
     assert body["human_answer"] == "Numbers only"
     assert body["answered_by"] == "dev"
+
+
+async def test_escalations_can_be_filtered_by_ticket(
+    client: AsyncClient, escalation_id: str, database: Database
+) -> None:
+    async with database.session() as session:
+        row = await session.get(Escalation, escalation_id)
+        assert row is not None
+        ticket_id = row.ticket_id
+    matched = await client.get(
+        "/api/v1/escalations", params={"status": "open", "ticket_id": ticket_id}
+    )
+    assert matched.status_code == 200
+    assert [r["id"] for r in matched.json()] == [escalation_id]
+    other = await client.get(
+        "/api/v1/escalations", params={"status": "open", "ticket_id": "no-such-ticket"}
+    )
+    assert other.status_code == 200
+    assert other.json() == []

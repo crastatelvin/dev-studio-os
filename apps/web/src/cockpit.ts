@@ -27,18 +27,44 @@ export function isSealedPath(path: string): boolean {
   return SEALED_PREFIXES.some((p) => path.startsWith(p));
 }
 
-export async function fetchCockpit(ticketId: string): Promise<{ ticket: TicketDetail | null; stages: StageRow[] }> {
-  const [t, s] = await Promise.all([
+export interface TamperRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly question: string;
+  readonly context: Record<string, unknown>;
+}
+
+export async function fetchCockpit(ticketId: string): Promise<{
+  ticket: TicketDetail | null;
+  stages: StageRow[];
+  tamper: TamperRow[];
+}> {
+  const [t, s, e] = await Promise.all([
     fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`),
     fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/stages`),
+    fetch(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`),
   ]);
+  const escalations = e.ok ? ((await e.json()) as TamperRow[]) : [];
   return {
     ticket: t.ok ? ((await t.json()) as TicketDetail) : null,
     stages: s.ok ? ((await s.json()) as StageRow[]) : [],
+    tamper: escalations.filter((row) => row.kind === "TAMPER"),
   };
 }
 
-export function renderCockpit(root: HTMLElement, ticket: TicketDetail | null, stages: ReadonlyArray<StageRow>): void {
+export function tamperEvidence(row: TamperRow): string[] {
+  const detail = row.context["detail"] ?? row.context["findings"] ?? row.context["files"];
+  if (typeof detail === "string") return [detail];
+  if (Array.isArray(detail)) return detail.map((item) => String(item));
+  return [];
+}
+
+export function renderCockpit(
+  root: HTMLElement,
+  ticket: TicketDetail | null,
+  stages: ReadonlyArray<StageRow>,
+  tamper: ReadonlyArray<TamperRow> = [],
+): void {
   root.replaceChildren();
   if (ticket === null) {
     const missing = document.createElement("p");
@@ -65,6 +91,24 @@ export function renderCockpit(root: HTMLElement, ticket: TicketDetail | null, st
   const sealedNote = document.createElement("p");
   sealedNote.textContent = SEALED_PREFIXES.map((p) => `${p} is read-only`).join(" · ");
   diff.append(diffHeading, sealedNote);
+  for (const row of tamper) {
+    const banner = document.createElement("div");
+    banner.className = "tamper-banner";
+    banner.setAttribute("role", "alert");
+    banner.dataset.tamper = "true";
+    const title = document.createElement("strong");
+    title.textContent = "Tamper detected — sealed test integrity breach";
+    const reason = document.createElement("p");
+    reason.textContent = row.question;
+    banner.append(title, reason);
+    for (const item of tamperEvidence(row)) {
+      const line = document.createElement("p");
+      line.className = "tamper-line";
+      line.textContent = item;
+      banner.append(line);
+    }
+    diff.append(banner);
+  }
 
   const evidence = document.createElement("article");
   evidence.className = "column evidence";

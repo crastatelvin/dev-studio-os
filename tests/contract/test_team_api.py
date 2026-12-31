@@ -8,7 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from studio_api.app import create_app
 from studio_core.config import Settings, load_settings
-from studio_db import Database, sqlite_memory
+from studio_db import sqlite_memory
 
 pytestmark = pytest.mark.contract
 

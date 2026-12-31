@@ -1,7 +1,7 @@
 /** Dev Studio OS — Review Cockpit shell (D-3.3). */
 import { fetchTickets, renderBoard, type TicketRow } from "./board";
 import { fetchCockpit, renderCockpit } from "./cockpit";
-import { answerEscalation, fetchEscalations, renderInbox } from "./inbox";
+import { answerEscalation, fetchEscalations, renderInbox, type EscalationRow } from "./inbox";
 import { fetchMetrics, renderMetrics, verifyChain } from "./metrics";
 import { openQuickJump } from "./quickjump";
 import { fetchTeam, renderTeam } from "./team";
@@ -39,10 +39,14 @@ function render(root: HTMLElement, route: Route): void {
     void fetchTickets().then((tickets: TicketRow[]) => renderBoard(main, tickets));
   }
   if (route.name === "cockpit") {
-    void fetchCockpit(route.ticketId).then(({ ticket, stages }) => renderCockpit(main, ticket, stages));
+    void fetchCockpit(route.ticketId).then(({ ticket, stages, tamper }) =>
+      renderCockpit(main, ticket, stages, tamper),
+    );
   }
   if (route.name === "inbox") {
     void loadInbox(main);
+  } else {
+    inboxState = null;
   }
   if (route.name === "team") {
     void fetchTeam().then((team) => renderTeam(main, team));
@@ -57,22 +61,41 @@ function navigate(route: Route): void {
   render(document.body, route);
 }
 
-let inboxIndex = 0;
+interface InboxState {
+  readonly main: HTMLElement;
+  readonly rows: EscalationRow[];
+  index: number;
+}
+
+let inboxState: InboxState | null = null;
+
+function drawInbox(): void {
+  const state = inboxState;
+  if (state === null) return;
+  renderInbox(
+    state.main,
+    state.rows,
+    state.index,
+    (i) => { state.index = i; drawInbox(); },
+    (row, answer) => {
+      const token = window.localStorage.getItem("studio.humanToken") ?? "";
+      void answerEscalation(row.id, answer, "human", token).then(() => loadInbox(state.main));
+    },
+  );
+}
 
 async function loadInbox(main: HTMLElement): Promise<void> {
   const rows = await fetchEscalations();
-  const draw = (): void =>
-    renderInbox(
-      main,
-      rows,
-      inboxIndex,
-      (i) => { inboxIndex = i; draw(); },
-      (row, answer) => {
-        const token = window.localStorage.getItem("studio.humanToken") ?? "";
-        void answerEscalation(row.id, answer, "human", token).then(() => loadInbox(main));
-      },
-    );
-  draw();
+  const previous = inboxState?.main === main ? inboxState.index : 0;
+  inboxState = { main, rows, index: Math.min(previous, Math.max(0, rows.length - 1)) };
+  drawInbox();
+}
+
+function moveInboxSelection(delta: number): void {
+  const state = inboxState;
+  if (state === null || state.rows.length === 0) return;
+  state.index = Math.max(0, Math.min(state.rows.length - 1, state.index + delta));
+  drawInbox();
 }
 
 export function start(): void {
@@ -86,8 +109,8 @@ export function start(): void {
       });
     },
     "mod+shift+k": () => navigate({ name: "inbox" }),
-    j: () => { inboxIndex += 1; },
-    k: () => { inboxIndex = Math.max(0, inboxIndex - 1); },
+    j: () => { moveInboxSelection(1); },
+    k: () => { moveInboxSelection(-1); },
     "1": () => navigate({ name: "board" }),
     "2": () => navigate({ name: "inbox" }),
     "3": () => navigate({ name: "metrics" }),

@@ -17,14 +17,15 @@ router = APIRouter(prefix="/escalations", tags=["escalations"])
 
 @router.get("", response_model=list[EscalationOut])
 async def list_escalations(
-    session: SessionDep, status_filter: str = Query("open", alias="status")
+    session: SessionDep,
+    status_filter: str = Query("open", alias="status"),
+    ticket_id: str | None = Query(default=None, description="Only escalations for this ticket"),
 ) -> list[Escalation]:
     """Open escalations, oldest first -- the human's inbox."""
-    rows = await session.scalars(
-        select(Escalation)
-        .where(Escalation.status == status_filter)
-        .order_by(Escalation.created_at.asc())
-    )
+    stmt = select(Escalation).where(Escalation.status == status_filter)
+    if ticket_id is not None:
+        stmt = stmt.where(Escalation.ticket_id == ticket_id)
+    rows = await session.scalars(stmt.order_by(Escalation.created_at.asc()))
     return list(rows)
 
 

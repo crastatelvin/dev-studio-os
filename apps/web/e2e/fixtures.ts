@@ -1,0 +1,133 @@
+import type { Page, Route } from "@playwright/test";
+
+export const TICKETS = [
+  {
+    id: "ticket-1",
+    title: "Add pagination helper",
+    status: "HUMAN_REVIEW",
+    cost_spent_usd: 0.4213,
+    max_cost_usd: 2.5,
+    branch_name: "studio/ticket-1-pagination",
+  },
+  {
+    id: "ticket-2",
+    title: "Fix retry backoff",
+    status: "BUILDING",
+    cost_spent_usd: 0.12,
+    max_cost_usd: 2.5,
+    branch_name: "studio/ticket-2-backoff",
+  },
+  {
+    id: "ticket-3",
+    title: "Ambiguous pager spec",
+    status: "INTAKE",
+    cost_spent_usd: 0,
+    max_cost_usd: 2.5,
+    branch_name: null,
+  },
+];
+
+export const TICKET_DETAIL = {
+  id: "ticket-1",
+  title: "Add pagination helper",
+  status: "HUMAN_REVIEW",
+  lane: "L1",
+  risk_tier: "medium",
+  cost_spent_usd: 0.4213,
+  max_cost_usd: 2.5,
+};
+
+export const STAGES = [
+  {
+    id: "stage-1",
+    role: "builder",
+    attempt: 1,
+    outcome: "ok",
+    usd_cost: 0.21,
+    input_tokens: 4200,
+    output_tokens: 1800,
+    latency_ms: 3200,
+  },
+  {
+    id: "stage-2",
+    role: "reviewer",
+    attempt: 1,
+    outcome: "ok",
+    usd_cost: 0.2113,
+    input_tokens: 2600,
+    output_tokens: 900,
+    latency_ms: 2100,
+  },
+];
+
+export const ESCALATIONS = [
+  {
+    id: "esc-1",
+    ticket_id: "ticket-3",
+    kind: "SPEC_AMBIGUITY",
+    question: "Should pagination accept a page size of zero?",
+    options: [
+      { index: 0, text: "Reject zero with ValueError" },
+      { index: 1, text: "Treat zero as default page size" },
+      { index: 2, text: "Return an empty page" },
+    ],
+    context: { recommendation: "Reject zero with ValueError", recommended_index: 0 },
+    status: "open",
+  },
+  {
+    id: "esc-2",
+    ticket_id: "ticket-1",
+    kind: "TAMPER",
+    question: "Sealed acceptance test was modified during the build.",
+    options: [],
+    context: {
+      detail: "tests/acceptance/test_pager_acceptance.py: assertion removed",
+    },
+    status: "open",
+  },
+];
+
+export const TEAM = {
+  roles: [
+    { role: "architect", model_id: "claude-sonnet-4-5", provider: "anthropic", family: "anthropic", input_usd_per_mtok: 3, output_usd_per_mtok: 15 },
+    { role: "builder", model_id: "gpt-5.1-codex", provider: "openai", family: "openai", input_usd_per_mtok: 1.25, output_usd_per_mtok: 10 },
+    { role: "qa", model_id: "gpt-5.1", provider: "openai", family: "openai", input_usd_per_mtok: 1.25, output_usd_per_mtok: 10 },
+    { role: "reviewer", model_id: "claude-opus-4-5", provider: "anthropic", family: "anthropic", input_usd_per_mtok: 15, output_usd_per_mtok: 75 },
+    { role: "scribe", model_id: "gpt-5.1-mini", provider: "openai", family: "openai", input_usd_per_mtok: 0.25, output_usd_per_mtok: 2 },
+  ],
+  maker_checker_ok: true,
+  lanes: [
+    { name: "L0", autonomy: "spec-and-audit-only", globs: ["infra/prod/**"] },
+    { name: "L1", autonomy: "full", globs: ["src/**"] },
+  ],
+};
+
+export const METRICS = {
+  tickets_total: 3,
+  tickets_by_status: { HUMAN_REVIEW: 1, BUILDING: 1, INTAKE: 1 },
+  total_cost_usd: 0.5413,
+};
+
+export async function mockStudio(page: Page): Promise<void> {
+  await page.routeWebSocket(/\/ws$/, () => {});
+  await page.route("**/api/v1/**", async (route: Route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+    if (path === "/api/v1/tickets") return json(TICKETS);
+    if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
+    if (path === "/api/v1/tickets/ticket-1/stages") return json(STAGES);
+    if (path === "/api/v1/escalations") {
+      if (route.request().method() === "POST") return json({ ...ESCALATIONS[0], status: "answered" });
+      const ticketId = url.searchParams.get("ticket_id");
+      return json(ticketId === null ? ESCALATIONS : ESCALATIONS.filter((e) => e.ticket_id === ticketId));
+    }
+    if (path.endsWith("/answer")) return json({ ...ESCALATIONS[0], status: "answered" });
+    if (path === "/api/v1/team") return json(TEAM);
+    if (path === "/api/v1/metrics") return json(METRICS);
+    if (path === "/api/v1/audit/verify") return json({ ok: true, anchored: true, detail: "" });
+    return json({ code: "studio.not_found", message: "not mocked", detail: null }, 404);
+  });
+}
