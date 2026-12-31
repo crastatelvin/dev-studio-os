@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from studio_db.studio_state import HALT_EVENT, RESUME_EVENT, StudioRuntimeState, read_studio_state
 from studio_integrity.audit import Ledger
 
-from studio_api.deps import HumanDep, SessionDep
+from studio_api.deps import AdminDep, SessionDep
 from studio_api.schemas import StudioControlRequest, StudioStateOut
 
 router = APIRouter(prefix="/studio", tags=["studio"])
@@ -49,7 +49,7 @@ async def halt_studio(
     body: StudioControlRequest,
     request: Request,
     session: SessionDep,
-    _human: HumanDep,
+    _human: AdminDep,
 ) -> StudioStateOut:
     return await _set_paused(request, session, body, HALT_EVENT)
 
@@ -59,6 +59,6 @@ async def resume_studio(
     body: StudioControlRequest,
     request: Request,
     session: SessionDep,
-    _human: HumanDep,
+    _human: AdminDep,
 ) -> StudioStateOut:
     return await _set_paused(request, session, body, RESUME_EVENT)

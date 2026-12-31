@@ -17,15 +17,17 @@ from typing import Any
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from studio_core.config import Settings, load_settings
-from studio_core.errors import ForbiddenError, StudioError
+from studio_core.errors import StudioError
 from studio_core.tracing import setup_tracing, shutdown_tracing
 from studio_db import Database
 
 from studio_api import __version__
-from studio_api.deps import require_human_auth
+from studio_api.deps import verify_bearer_token
 from studio_api.hub import EventHub
 from studio_api.routes.audit import router as audit_router
+from studio_api.routes.auth import router as auth_router
 from studio_api.routes.comments import router as comments_router
+from studio_api.routes.enterprise import router as enterprise_router
 from studio_api.routes.escalations import router as escalations_router
 from studio_api.routes.evals import router as evals_router
 from studio_api.routes.health import router as health_router
@@ -137,6 +139,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.ws_tickets_used = {}
     app.include_router(health_router)
     app.include_router(me_router)
+    app.include_router(auth_router)
+    app.include_router(enterprise_router)
     app.include_router(studio_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)
@@ -159,6 +163,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     for versioned in (
         health_router,
         me_router,
+        auth_router,
+        enterprise_router,
         studio_router,
         tickets_router,
         stages_router,
@@ -186,13 +192,7 @@ def _websocket_route(app: FastAPI) -> None:
         """Stream coalesced event frames to one cockpit client."""
         settings: Settings = websocket.app.state.settings
         authorization = websocket.headers.get("authorization")
-        authorized = False
-        if authorization:
-            try:
-                await require_human_auth(settings, authorization)
-                authorized = True
-            except ForbiddenError:
-                authorized = False
+        authorized = await verify_bearer_token(settings, authorization) if authorization else False
         if not authorized:
             ticket = websocket.query_params.get("ticket")
             if not ticket or not verify_ws_ticket(

@@ -100,6 +100,9 @@ class TicketOut(BaseModel):
     spec_approved_by: str | None = None
     spec_approved_at: dt.datetime | None = None
     spec_sha: str | None = None
+    assignee: str | None = None
+    claimed_by: str | None = None
+    claimed_at: dt.datetime | None = None
     created_at: dt.datetime
     started_at: dt.datetime | None
     finished_at: dt.datetime | None
@@ -556,3 +559,213 @@ class ReviewCommentOut(BaseModel):
     resolved_at: dt.datetime | None = None
     parent_id: str | None = None
     created_at: dt.datetime
+
+
+class ClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assignee: str | None = Field(default=None, max_length=200)
+
+
+class AssignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assignee: str | None = Field(default=None, max_length=200)
+
+
+class PresenceHeartbeat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_id: str | None = None
+
+
+class PresenceOut(BaseModel):
+    actors: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PolicyDocument(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lanes: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    appetite_defaults: dict[str, Any] = Field(default_factory=dict)
+    trust_promotion: dict[str, Any] = Field(default_factory=dict)
+
+
+class PolicyOut(BaseModel):
+    version: int
+    base_version: str
+    document: dict[str, Any]
+    summary: str
+    effective: dict[str, Any]
+    updated_by: str | None = None
+    updated_at: dt.datetime | None = None
+
+
+class PolicyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: PolicyDocument
+    summary: str = Field(min_length=1, max_length=500)
+    expected_version: int | None = None
+
+
+class CampaignCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    suite: str = Field(min_length=1, max_length=200)
+    profiles: list[str] = Field(min_length=1, max_length=8)
+    budget_cap_usd: float = Field(gt=0, le=10_000)
+
+
+class CampaignOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    suite: str
+    profiles: list[str]
+    budget_cap_usd: float
+    status: str
+    run_id: str | None = None
+    result: dict[str, Any] | None = None
+    created_by: str
+    created_at: dt.datetime
+
+
+class CampaignRunOut(BaseModel):
+    campaign: CampaignOut
+    comparison: dict[str, Any]
+    promotion_suggestions: list[dict[str, Any]] = Field(default_factory=list)
+    note: str
+
+
+class NotificationRuleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    event: str = Field(default="*", max_length=80)
+    repo_id: str | None = None
+    severity: str | None = Field(default=None, max_length=16)
+    channel: Literal["browser", "slack", "linear", "email"]
+    target: str = Field(default="", max_length=500)
+    quiet_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    quiet_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    digest: bool = False
+    enabled: bool = True
+
+
+class NotificationRuleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    event: str | None = Field(default=None, max_length=80)
+    repo_id: str | None = None
+    severity: str | None = Field(default=None, max_length=16)
+    target: str | None = Field(default=None, max_length=500)
+    quiet_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    quiet_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    digest: bool | None = None
+    enabled: bool | None = None
+
+
+class NotificationRuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    owner: str
+    name: str
+    event: str
+    repo_id: str | None
+    severity: str | None
+    channel: str
+    target: str
+    quiet_start: str | None
+    quiet_end: str | None
+    digest: bool
+    enabled: bool
+    created_at: dt.datetime
+
+
+class NotificationTestOut(BaseModel):
+    ok: bool
+    channel: str
+    status: str
+    delivery_id: str
+    message: str
+
+
+class SavedViewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    scope: Literal["board", "audit"] = "board"
+    filters: dict[str, Any] = Field(default_factory=dict)
+
+
+class SavedViewOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    owner: str
+    name: str
+    scope: str
+    filters: dict[str, Any]
+    created_at: dt.datetime
+
+
+class BulkActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_ids: list[str] = Field(min_length=1, max_length=100)
+    to: TicketState
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class BulkResultItem(BaseModel):
+    ticket_id: str
+    ok: bool
+    status: str | None = None
+    reason: str | None = None
+
+
+class BulkActionOut(BaseModel):
+    applied: int
+    skipped: int
+    results: list[BulkResultItem]
+
+
+class AssistantQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=3, max_length=1000)
+
+
+class AssistantCitation(BaseModel):
+    kind: str
+    ref: str
+    quote: str
+
+
+class AssistantAnswer(BaseModel):
+    answer: str
+    citations: list[AssistantCitation]
+    provenance: str
+    cost_usd: float
+    interaction_id: str
+
+
+class EvidenceExportOut(BaseModel):
+    ticket_id: str
+    exported_at: dt.datetime
+    redactions: int
+    packet: dict[str, Any]
+
+
+class RetentionOut(BaseModel):
+    audit_days: int
+    blob_days: int
+    eval_days: int
+    deleted_blobs: int
+    deleted_eval_cases: int
+    audit_rows_preserved: bool = True

@@ -32,6 +32,16 @@ import {
 } from "../lib/comments";
 import type { AuditRow } from "../lib/audit";
 import { fileFromDiffLine, parseDiff, parseDiffSummary, slugForPath, tamperPaths, tamperSealPair, type DiffLine } from "../lib/diff";
+import { ANONYMOUS_ME, can, fetchMe, type Me } from "../lib/me";
+import {
+  askAssistant,
+  assignTicket,
+  claimTicket,
+  fetchPresence,
+  heartbeatPresence,
+  type AssistantAnswer,
+  type Presence,
+} from "../lib/enterprise";
 import { DecisionDialog } from "../components/DecisionDialog";
 import { Drawer } from "../components/Drawer";
 import { ErrorState } from "../components/States";
@@ -1132,6 +1142,13 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
   const [mobilePanel, setMobilePanel] = useState<"spec" | "diff" | "evidence">("spec");
+  const [me, setMe] = useState<Me>(ANONYMOUS_ME);
+  const [presence, setPresence] = useState<Presence | null>(null);
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
+  const [assistantQuestion, setAssistantQuestion] = useState("");
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistant, setAssistant] = useState<AssistantAnswer | null>(null);
+  const [assistantError, setAssistantError] = useState<string | null>(null);
   const [view, setView] = useState<"review" | "audit">(() =>
     new URLSearchParams(window.location.search).get("tab") === "audit" ? "audit" : "review",
   );
@@ -1159,6 +1176,18 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
       });
     return () => { active = false; };
   }, [ticketId, refresh]);
+
+  useEffect(() => {
+    let active = true;
+    fetchMe().then((next) => { if (active) setMe(next); }).catch(() => undefined);
+    const beat = () => {
+      heartbeatPresence(ticketId).catch(() => undefined);
+      fetchPresence().then((next) => { if (active) setPresence(next); }).catch(() => undefined);
+    };
+    beat();
+    const timer = window.setInterval(beat, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [ticketId]);
 
   const ticket = data?.ticket ?? null;
   const checks = data?.checks ?? [];
@@ -1210,6 +1239,49 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
 
   function copyLink() {
     void copyText(window.location.href, "Ticket link");
+  }
+
+  async function claim() {
+    setAssignmentBusy(true);
+    try {
+      const result = await claimTicket(ticketId);
+      toast.success(result.claimed_by ? "Review claimed by " + result.claimed_by + "." : "Review claimed.");
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      toast.error("Could not claim this review", { description: err instanceof Error ? err.message : "Try again." });
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }
+
+  async function assignToMe() {
+    setAssignmentBusy(true);
+    try {
+      const result = await assignTicket(ticketId, me.actor);
+      toast.success(result.assignee ? "Assigned to " + result.assignee + "." : "Assignment cleared.");
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      toast.error("Could not assign this review", { description: err instanceof Error ? err.message : "Try again." });
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }
+
+  async function askEvidence() {
+    const question = assistantQuestion.trim();
+    if (question.length < 3) {
+      setAssistantError("Ask a question with at least three characters.");
+      return;
+    }
+    setAssistantBusy(true);
+    setAssistantError(null);
+    try {
+      setAssistant(await askAssistant(ticketId, question));
+    } catch (err) {
+      setAssistantError(err instanceof Error ? err.message : "The assistant could not answer.");
+    } finally {
+      setAssistantBusy(false);
+    }
   }
 
   async function transition(to: string, reason: string) {
@@ -1308,6 +1380,43 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
 
       {briefing !== null && <ScribeBriefingCard briefing={briefing} />}
 
+      <div className="collab-bar panel" aria-label="Review ownership and presence">
+        <div>
+          <span className="field-label">Assignee</span>
+          <strong>{ticket.assignee ?? "Unassigned"}</strong>
+        </div>
+        <div>
+          <span className="field-label">Claimed by</span>
+          <strong>{ticket.claimed_by ?? "Unclaimed"}</strong>
+        </div>
+        <div>
+          <span className="field-label">Active reviewers</span>
+          <strong>
+            {(presence?.actors ?? []).filter((actor) => actor.ticket_id === ticketId).map((actor) => actor.display_name).join(", ") || "Only you"}
+          </strong>
+        </div>
+        <div className="collab-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={claim}
+            disabled={assignmentBusy || !can(me, "write") || ticket.claimed_by === me.actor}
+            title={!can(me, "write") ? "Sign in to claim reviews" : ticket.claimed_by === me.actor ? "You already claimed this review" : "Claim this review"}
+          >
+            {ticket.claimed_by === me.actor ? "Claimed by you" : "Claim review"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={assignToMe}
+            disabled={assignmentBusy || !can(me, "approve")}
+            title={!can(me, "approve") ? "Reviewer capability required to assign" : "Assign this review to yourself"}
+          >
+            Assign to me
+          </button>
+        </div>
+      </div>
+
       <div className="proof-rail">
         {checks.length === 0 ? (
           <div className="proof-node proof-node-pending">
@@ -1391,6 +1500,58 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
             onCopyLink={copyLink}
             exportAvailable={checks.length > 0}
           />
+        </section>
+        <section className="panel evidence-assistant" aria-label="Evidence assistant">
+          <div className="section-heading">
+            <div>
+              <span className="column-kicker">Evidence assistant</span>
+              <h2>Ask this ticket's evidence</h2>
+            </div>
+          </div>
+          <p className="settings-note">
+            Answers are limited to this ticket's checks and audit rows. It cannot change state or browse files.
+          </p>
+          <form
+            className="assistant-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void askEvidence();
+            }}
+          >
+            <label className="form-field">
+              <span>Question</span>
+              <input
+                value={assistantQuestion}
+                onChange={(event) => setAssistantQuestion(event.target.value)}
+                placeholder="What did the checks prove?"
+                disabled={assistantBusy}
+              />
+            </label>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={assistantBusy || !can(me, "write")}
+              title={!can(me, "write") ? "Sign in to ask the evidence assistant" : "Ask the assistant"}
+            >
+              {assistantBusy ? "Thinking…" : "Ask"}
+            </button>
+          </form>
+          {assistantError && <p className="form-error" role="alert">{assistantError}</p>}
+          {assistant && (
+            <div className="assistant-answer">
+              <p>{assistant.answer}</p>
+              <p className="settings-note">
+                Provenance: {assistant.provenance} · cost ${assistant.cost_usd.toFixed(4)}
+              </p>
+              <ul>
+                {assistant.citations.map((citation) => (
+                  <li key={citation.kind + citation.ref}>
+                    <strong>{citation.kind} {citation.ref}</strong> — {citation.quote}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
         </>
       ) : (

@@ -31,6 +31,11 @@ class OidcConfig:
     jwks_url: str
     admin_emails: tuple[str, ...] = ()
     email_domain: str | None = None
+    authorization_endpoint: str | None = None
+    token_endpoint: str | None = None
+    client_id: str | None = None
+    client_secret: str | None = None
+    redirect_uri: str | None = None
 
     def __post_init__(self) -> None:
         for name, value in (("issuer", self.issuer), ("jwks_url", self.jwks_url)):
@@ -52,6 +57,20 @@ class OidcConfig:
             jwks_url=jwks_url,
             admin_emails=tuple(e.strip().lower() for e in admins.split(",") if e.strip()),
             email_domain=os.environ.get("STUDIO_OIDC_EMAIL_DOMAIN") or None,
+            authorization_endpoint=os.environ.get("STUDIO_OIDC_AUTHORIZATION_ENDPOINT") or None,
+            token_endpoint=os.environ.get("STUDIO_OIDC_TOKEN_ENDPOINT") or None,
+            client_id=os.environ.get("STUDIO_OIDC_CLIENT_ID") or None,
+            client_secret=os.environ.get("STUDIO_OIDC_CLIENT_SECRET") or None,
+            redirect_uri=os.environ.get("STUDIO_OIDC_REDIRECT_URI") or None,
+        )
+
+    @property
+    def login_configured(self) -> bool:
+        return bool(
+            self.authorization_endpoint
+            and self.token_endpoint
+            and self.client_id
+            and self.redirect_uri
         )
 
 

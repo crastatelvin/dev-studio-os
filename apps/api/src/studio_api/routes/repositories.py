@@ -14,7 +14,7 @@ from studio_core.errors import NotFoundError
 from studio_db.models import Repository, Ticket
 from studio_integrity.audit import Ledger
 
-from studio_api.deps import HumanDep, SessionDep
+from studio_api.deps import AdminDep, SessionDep
 
 router = APIRouter(prefix="/repositories", tags=["repositories"])
 
@@ -116,7 +116,7 @@ async def _repository_out(session: SessionDep, repo: Repository) -> RepositoryOu
 
 @router.post("", response_model=RepositoryOut, status_code=status.HTTP_201_CREATED)
 async def create_repository(
-    body: RepositoryCreate, session: SessionDep, _human: HumanDep
+    body: RepositoryCreate, session: SessionDep, _human: AdminDep
 ) -> Repository:
     """Register a repository, rejecting traversal and disallowed roots."""
     local_path = _validate_local_path(body.local_path)
@@ -149,7 +149,7 @@ async def update_repository(
     repo_id: str,
     body: RepositoryUpdate,
     session: SessionDep,
-    _human: HumanDep,
+    _human: AdminDep,
 ) -> RepositoryOut:
     repo = await session.get(Repository, repo_id)
     if repo is None:

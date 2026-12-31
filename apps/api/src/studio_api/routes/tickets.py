@@ -17,7 +17,7 @@ from studio_employees.spec_guard import classify
 from studio_orchestrator.tickets import TicketService
 from studio_workspace.worktree import WorktreeManager
 
-from studio_api.deps import HumanDep, SessionDep, SettingsDep
+from studio_api.deps import ApproveDep, SessionDep, SettingsDep, WriteDep
 from studio_api.schemas import (
     BriefingCheckOut,
     BriefingCitationOut,
@@ -42,7 +42,7 @@ async def create_ticket(
     body: TicketCreate,
     session: SessionDep,
     cfg: SettingsDep,
-    _human: HumanDep,
+    _human: WriteDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> Ticket:
     """Open a ticket.
@@ -276,7 +276,7 @@ async def transition_ticket(
     request: Request,
     session: SessionDep,
     cfg: SettingsDep,
-    _human: HumanDep,
+    _human: ApproveDep,
 ) -> TransitionOut:
     """Move a ticket to another state.
 

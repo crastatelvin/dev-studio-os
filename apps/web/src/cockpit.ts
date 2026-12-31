@@ -19,6 +19,9 @@ export interface TicketDetail {
   readonly spec_approved_by?: string | null;
   readonly spec_approved_at?: string | null;
   readonly spec_sha?: string | null;
+  readonly assignee?: string | null;
+  readonly claimed_by?: string | null;
+  readonly claimed_at?: string | null;
 }
 
 export interface StageRow {

@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import select
 from studio_db.models import CheckResult, StageRun
 
-from studio_api.deps import HumanDep, SessionDep
+from studio_api.deps import SessionDep, WriteDep
 from studio_api.schemas import CheckResultOut, StageRunOut
 
 router = APIRouter(tags=["stages"])
@@ -75,7 +75,7 @@ async def run_stage(
     role: str,
     request: Request,
     session: SessionDep,
-    _human: HumanDep,
+    _human: WriteDep,
 ) -> dict[str, object]:
     """Ask the orchestrator to execute one stage for this ticket."""
     runner = getattr(request.app.state, "runner", None)

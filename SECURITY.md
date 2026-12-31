@@ -35,3 +35,20 @@ make test-sandbox
 
 Security artifacts from the latest audit live in `security/` (SBOM, Trivy, Gitleaks).
 See `OPERATIONS.md` for backup, restore and incident controls.
+
+
+## Enterprise authorization
+
+- Capabilities are enforced server-side: viewer sessions are read-only, reviewers
+  can decide and route their own notifications, and policy/retention/repository
+  administration requires admin capability.
+- OIDC login uses signed state, verifies the ID token against JWKS, and issues an
+  HttpOnly SameSite=Lax session cookie. Session-authenticated mutations require a
+  matching `X-CSRF-Token` header; a missing or mismatched header fails closed.
+- Evidence assistant responses are limited to citations from the ticket's checks and
+  audit rows; the assistant has no tool for transitions, file writes, or arbitrary
+  repository browsing. Each interaction records provenance and cost.
+- Redaction utilities scrub API keys, bearer tokens, emails, and common secret
+  patterns before export; retention never deletes audit ledger rows.
+- Bulk actions and saved views validate every ticket against the state machine; no
+  partial update succeeds without a per-item report.

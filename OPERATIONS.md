@@ -31,6 +31,14 @@ launcher instead of a host Docker socket.
 - Optional OIDC: `STUDIO_OIDC_ISSUER`, `STUDIO_OIDC_AUDIENCE`,
   `STUDIO_OIDC_JWKS_URL`, `STUDIO_OIDC_EMAIL_DOMAIN`, `STUDIO_OIDC_ADMIN_EMAILS`.
 - Optional notifications: `STUDIO_SLACK_WEBHOOK_URL`, `STUDIO_LINEAR_WEBHOOK_URL`.
+- Optional OIDC login flow: `STUDIO_OIDC_AUTHORIZATION_ENDPOINT`,
+  `STUDIO_OIDC_TOKEN_ENDPOINT`, `STUDIO_OIDC_CLIENT_ID`,
+  `STUDIO_OIDC_CLIENT_SECRET`, `STUDIO_OIDC_REDIRECT_URI`,
+  `STUDIO_OIDC_VIEWER_GROUPS`, and `STUDIO_SESSION_SECRET`.
+- Retention windows: `STUDIO_RETENTION_AUDIT_DAYS`,
+  `STUDIO_RETENTION_BLOB_DAYS`, `STUDIO_RETENTION_EVAL_DAYS`. Audit rows are
+  never deleted by retention; only unreferenced blobs and old eval fixtures are
+  pruned.
 
 ## Database and worker
 
@@ -77,3 +85,17 @@ Prometheus metrics are exposed at `/observability/metrics`; alert rules are in
 `observability/prometheus/alerts.yml`. The 250ms halt path is controlled through the
 orchestrator/scheduler; park or halt tickets rather than editing status columns
 directly. Status edits without an audit row are rejected by the database guard.
+
+
+## Enterprise collaboration and governance
+
+- Apply migration `0009_enterprise` before deploying the Phase 4 API.
+- OIDC login redirects to `/api/v1/auth/callback`; session writes require the
+  `X-CSRF-Token` header paired with the `studio_csrf` cookie.
+- Notification routing rules are stored per operator and tested through
+  `POST /api/v1/notification-rules/{id}/test`; delivery records never include
+  credentials.
+- `POST /api/v1/admin/retention/run` requires admin capability and writes a
+  `retention.applied` audit row. Evidence exports are redacted server-side.
+- Offline mode caches GET responses and the app shell; mutations fail closed with
+  `studio.offline` until connectivity returns.

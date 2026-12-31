@@ -289,6 +289,22 @@ The complete list is in [`.env.example`](.env.example) and [`OPERATIONS.md`](OPE
 
 ---
 
+## Enterprise controls
+
+- **RBAC + OIDC sessions** — admin, reviewer, and viewer capabilities are enforced by
+  the API. OIDC authorization-code login issues HttpOnly session cookies with CSRF
+  protection; operator-token local mode remains available.
+- **Collaboration** — reviewers can claim and assign tickets, see lightweight
+  presence, and leave inline comments without racing each other.
+- **Policy studio** — validated, admin-only policy revisions with a reviewed diff,
+  L0 locked, and trust promotion limited to non-binding suggestions.
+- **Eval campaigns + evidence assistant** — bounded campaigns compare candidate
+  profiles; the assistant answers only with citations from the ticket's checks and
+  audit rows.
+- **Enterprise controls** — bulk moves with per-item reports, saved views,
+  notification routing with quiet hours, PWA offline read-only mode, retention
+  windows, and redacted evidence export.
+
 ## Testing & verification
 
 | Gate | What it proves |

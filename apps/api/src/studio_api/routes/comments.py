@@ -10,7 +10,7 @@ from studio_core.errors import NotFoundError
 from studio_db.models import ReviewComment, Ticket
 from studio_integrity.audit import Ledger
 
-from studio_api.deps import HumanDep, SessionDep
+from studio_api.deps import SessionDep, WriteDep
 from studio_api.schemas import ReviewCommentCreate, ReviewCommentOut
 
 router = APIRouter(prefix="/tickets", tags=["comments"])
@@ -48,7 +48,7 @@ async def create_comment(
     ticket_id: str,
     body: ReviewCommentCreate,
     session: SessionDep,
-    _human: HumanDep,
+    _human: WriteDep,
 ) -> ReviewComment:
     if await session.get(Ticket, ticket_id) is None:
         raise NotFoundError(f"no ticket {ticket_id}")
@@ -91,7 +91,7 @@ async def resolve_comment(
     ticket_id: str,
     comment_id: str,
     session: SessionDep,
-    _human: HumanDep,
+    _human: WriteDep,
 ) -> ReviewComment:
     row = await session.scalar(
         select(ReviewComment).where(

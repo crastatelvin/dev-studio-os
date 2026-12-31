@@ -16,6 +16,9 @@ export interface TicketOut {
   readonly branch_name: string | null;
   readonly pr_url: string | null;
   readonly blocked_reason: string | null;
+  readonly assignee?: string | null;
+  readonly claimed_by?: string | null;
+  readonly claimed_at?: string | null;
   readonly created_at: string;
 }
 

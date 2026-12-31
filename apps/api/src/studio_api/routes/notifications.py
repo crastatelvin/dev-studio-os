@@ -10,7 +10,7 @@ from studio_core.errors import NotFoundError
 from studio_db.models import AuditLog, Escalation, QueueJob, Ticket
 from studio_integrity.audit import Ledger, verify_chain_of_record
 
-from studio_api.deps import HumanDep, SessionDep, SettingsDep
+from studio_api.deps import SessionDep, SettingsDep, WriteDep
 from studio_api.schemas import NotificationListOut, NotificationOut, NotificationReadOut
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -182,7 +182,7 @@ async def list_notifications(session: SessionDep, cfg: SettingsDep) -> Notificat
 async def mark_all_read(
     session: SessionDep,
     cfg: SettingsDep,
-    _human: HumanDep,
+    _human: WriteDep,
 ) -> NotificationReadOut:
     ids = [item.id for item in await _derive(session, cfg)]
     if ids:
@@ -195,7 +195,7 @@ async def mark_read(
     notification_id: str,
     session: SessionDep,
     cfg: SettingsDep,
-    _human: HumanDep,
+    _human: WriteDep,
 ) -> NotificationReadOut:
     ids = {item.id for item in await _derive(session, cfg)}
     if notification_id not in ids:

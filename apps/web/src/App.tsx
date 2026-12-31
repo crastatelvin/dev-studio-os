@@ -36,6 +36,7 @@ import { ANONYMOUS_ME, can, fetchMe, type Me } from "./lib/me";
 import { fetchRepositories, type Repository } from "./lib/repos";
 import { fetchHealth, fetchStudioState, fetchWsTicket, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
 import { getHumanToken, setHumanToken } from "./lib/api";
+import { logoutSession } from "./lib/enterprise";
 import { EventDeduper, emitStudioEvent, mapEventType, parseWsFrame, STUDIO_EVENTS, type StudioEventDetail, type StudioEventName } from "./lib/events";
 import { usePreferences } from "./lib/preferences";
 
@@ -91,6 +92,8 @@ export function App() {
   const [haltError, setHaltError] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const [offlineCachedAt, setOfflineCachedAt] = useState<number | null>(null);
 
   const navigate = useCallback((next: Route) => {
     window.history.pushState({}, "", routePath(next));
@@ -153,6 +156,23 @@ export function App() {
       window.clearInterval(healthTimer);
     };
   }, [refreshHealth, refreshStudio, refreshRepos, refreshInbox]);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    const onCache = (event: Event) => {
+      const detail = (event as CustomEvent<{ cachedAt?: number }>).detail;
+      if (detail && typeof detail.cachedAt === "number") setOfflineCachedAt(detail.cachedAt);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("studio:offline-cache", onCache);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("studio:offline-cache", onCache);
+    };
+  }, []);
 
   useEffect(() => {
     const onAuthExpired = () => {
@@ -342,6 +362,7 @@ export function App() {
   }, [setPreference]);
 
   const handleSignOut = useCallback(() => {
+    void logoutSession().catch(() => undefined);
     setHumanToken(null);
     setMe(ANONYMOUS_ME);
     setConnection("local");
@@ -540,6 +561,12 @@ export function App() {
 
         <main id="main-content" className="page" tabIndex={-1}>
           <div className="global-banner-stack" aria-live="polite">
+            {!online && (
+              <div className="global-banner offline-banner" role="status">
+                <strong>Offline — read-only.</strong> Reconnect to act.
+                {offlineCachedAt !== null && " Cached data from " + new Date(offlineCachedAt).toLocaleTimeString() + "."}
+              </div>
+            )}
             {apiState === "offline" && (
               <StaleBanner
                 title="Studio API unreachable"

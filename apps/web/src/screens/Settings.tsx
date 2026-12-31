@@ -15,6 +15,7 @@ import type { Me } from "../lib/me";
 import type { Health } from "../lib/studio";
 import type { Preferences } from "../lib/preferences";
 import { fetchSystemStatus, type SystemStatus } from "../lib/status";
+import { EnterpriseSettings } from "../components/EnterpriseSettings";
 
 const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly action: string }> = [
   { keys: "1 – 4", action: "Move between board, inbox, team, and metrics" },
@@ -283,8 +284,10 @@ export function Settings({
               {preferences.notifySystem ? "On" : "Off"}
             </button>
           </div>
-          <p className="settings-note">Routing rules for Slack, Linear, and email arrive in Phase 4. These switches only control the in-app bell.</p>
+          <p className="settings-note">These switches control the in-app bell. Delivery routing lives below.</p>
         </section>
+
+        <EnterpriseSettings me={me} />
 
         <section className="panel settings-card">
           <div className="settings-card-head">

@@ -128,6 +128,10 @@ class Ticket(Base, TimestampMixin):
     last_error_hash: Mapped[str | None] = mapped_column(String(64))
     last_error_text: Mapped[str | None] = mapped_column(Text)
 
+    assignee: Mapped[str | None] = mapped_column(String(200))
+    claimed_by: Mapped[str | None] = mapped_column(String(200))
+    claimed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
     # --- human review timing (KPI-3, D-14) ---
     review_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     review_finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -673,3 +677,94 @@ class ReviewComment(Base, TimestampMixin):
         CheckConstraint("length(body) > 0", name="comment_body_nonempty"),
         Index("ix_review_comments_ticket", "ticket_id", "file_path", "line"),
     )
+
+
+class PolicyRevision(Base, TimestampMixin):
+    """A reviewed, validated policy document revision."""
+
+    __tablename__ = "policy_revisions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_by: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class EvalCampaign(Base, TimestampMixin):
+    """A bounded batch of candidate profiles compared in one run."""
+
+    __tablename__ = "eval_campaigns"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    suite: Mapped[str] = mapped_column(String(200), nullable=False)
+    profiles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    budget_cap_usd: Mapped[float] = mapped_column(Numeric(10, 4), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("eval_runs.id"))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class NotificationRule(Base, TimestampMixin):
+    """A per-user routing rule for notifications."""
+
+    __tablename__ = "notification_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(200), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    event: Mapped[str] = mapped_column(String(80), nullable=False, default="*")
+    repo_id: Mapped[str | None] = mapped_column(String(36))
+    severity: Mapped[str | None] = mapped_column(String(16))
+    channel: Mapped[str] = mapped_column(String(24), nullable=False)
+    target: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    quiet_start: Mapped[str | None] = mapped_column(String(5))
+    quiet_end: Mapped[str | None] = mapped_column(String(5))
+    digest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class NotificationDelivery(Base, TimestampMixin):
+    """Delivery attempt record for routing rules, without secrets."""
+
+    __tablename__ = "notification_deliveries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    rule_id: Mapped[str | None] = mapped_column(
+        ForeignKey("notification_rules.id", ondelete="SET NULL")
+    )
+    channel: Mapped[str] = mapped_column(String(24), nullable=False)
+    target: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class SavedView(Base, TimestampMixin):
+    """A named filter view owned by one operator."""
+
+    __tablename__ = "saved_views"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(200), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False, default="board")
+    filters: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class AssistantInteraction(Base, TimestampMixin):
+    """An evidence assistant question and its cited answer."""
+
+    __tablename__ = "assistant_interactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    ticket_id: Mapped[str] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    actor: Mapped[str] = mapped_column(String(200), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    usd_cost: Mapped[float] = mapped_column(Numeric(10, 4), nullable=False, default=0)

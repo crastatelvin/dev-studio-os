@@ -3,6 +3,7 @@ import { Key, ShieldCheck } from "@phosphor-icons/react";
 import { Dialog } from "./Dialog";
 import { setHumanToken } from "../lib/api";
 import { fetchMe, type Me } from "../lib/me";
+import { ssoLoginUrl } from "../lib/enterprise";
 
 export function AuthDialog({
   open,
@@ -75,9 +76,14 @@ export function AuthDialog({
           />
         </label>
         {oidcEnabled && (
-          <p className="form-hint">
-            SSO is configured on this deployment. Paste a valid provider token above for this local client.
-          </p>
+          <div className="sso-panel">
+            <a className="btn" href={ssoLoginUrl(window.location.pathname + window.location.search)}>
+              Sign in with SSO
+            </a>
+            <p className="form-hint">
+              Or paste a provider token above for this local client.
+            </p>
+          </div>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="dialog-actions">

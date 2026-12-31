@@ -3629,3 +3629,134 @@ html[data-transparency="solid"] .notification-panel {
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
 }
+
+
+.settings-inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.settings-inline .form-field textarea,
+.settings-card textarea {
+  width: 100%;
+  min-height: 140px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.rule-list {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.rule-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+}
+.rule-row p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted, inherit);
+}
+.rule-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .rule-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+
+.collab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+.collab-bar strong {
+  display: block;
+  font-size: 13px;
+}
+.collab-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.evidence-assistant {
+  margin-top: 16px;
+  padding: 16px;
+}
+.assistant-form {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.assistant-form .form-field {
+  flex: 1 1 260px;
+}
+.assistant-answer ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+
+.card-select-wrap {
+  position: relative;
+}
+.card-select {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px 6px 0 0;
+  background: var(--surface-raised, rgba(0, 0, 0, 0.35));
+}
+.card-select input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.saved-views-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.saved-view-input {
+  min-width: 180px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.18));
+  background: transparent;
+  color: inherit;
+}
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  padding: 12px 14px;
+  margin: 8px 0 14px;
+}
+.bulk-bar .form-field {
+  min-width: 170px;
+}
+.bulk-bar .settings-note {
+  flex-basis: 100%;
+  margin: 0;
+}

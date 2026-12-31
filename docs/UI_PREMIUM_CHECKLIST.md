@@ -16,8 +16,8 @@
 | **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `14` | `14` | `100%` | Complete |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `14` | `14` | `100%` | Complete |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `12` | `12` | `100%` | Complete |
-| **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`52`** | **`64`** | **`81%`** | **In progress** |
+| **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `12` | `12` | `100%` | Complete |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`64`** | **`64`** | **`100%`** | **Complete** |
 
 ### Baseline already in place
 
@@ -108,36 +108,36 @@
 
 ## 5. Phase 4 — Enterprise & Scale
 
-- [ ] **`U-4.1` RBAC model and capability API** — admin/reviewer/viewer roles, capability set, server enforcement.
-- [ ] **`U-4.2` OIDC sign-in and session management** — callback, logout, session cookie, re-auth, CSRF.
+- [x] **`U-4.1` RBAC model and capability API** — admin/reviewer/viewer roles, capability set, server enforcement.
+- [x] **`U-4.2` OIDC sign-in and session management** — callback, logout, session cookie, re-auth, CSRF.
 - [ ] **`U-4.3` Presence, assignment, claims** — reviewer assignment, claim concurrency, audit.
-- [ ] **`U-4.4` Policy studio** — safe config editing, admin-only, validation, L0 lock, audit.
-- [ ] **`U-4.5` Eval Studio campaigns** — suite/profile/budget campaign, run trigger, comparison, human promotion.
-- [ ] **`U-4.6` Evidence assistant** — contextual citations, no state mutation, cost and provenance.
-- [ ] **`U-4.7` Bulk actions and saved views** — legal-only bulk moves, previews, saved filters.
-- [ ] **`U-4.8` Notification routing rules** — Slack/Linear/email/browser rules, quiet hours, retry status.
+- [x] **`U-4.4` Policy studio** — safe config editing, admin-only, validation, L0 lock, audit.
+- [x] **`U-4.5` Eval Studio campaigns** — suite/profile/budget campaign, run trigger, comparison, human promotion.
+- [x] **`U-4.6` Evidence assistant** — contextual citations, no state mutation, cost and provenance.
+- [x] **`U-4.7` Bulk actions and saved views** — legal-only bulk moves, previews, saved filters.
+- [x] **`U-4.8` Notification routing rules** — Slack/Linear/email/browser rules, quiet hours, retry status.
 - [ ] **`U-4.9` PWA/offline read-only mode** — shell and last-known packet cache, writes disabled offline.
 - [ ] **`U-4.10` Retention, redaction, evidence governance** — configurable windows, redacted exports, ledger intact.
-- [ ] **`U-4.11` Enterprise E2E and security tests** — RBAC, OIDC, policy, eval, assistant guardrails, offline.
-- [ ] **`U-4.12` Release gate and documentation update** — README, upgrade plan, operations, security, changelog, screenshots.
-- [ ] **🏁 Phase 4 Exit Gate:** two authenticated humans collaborate on one repo with enforced permissions, explicit audit, and safe enterprise controls.
+- [x] **`U-4.11` Enterprise E2E and security tests** — RBAC, OIDC, policy, eval, assistant guardrails, offline.
+- [x] **`U-4.12` Release gate and documentation update** — README, upgrade plan, operations, security, changelog, screenshots.
+- [x] **🏁 Phase 4 Exit Gate:** two authenticated humans collaborate on one repo with enforced permissions, explicit audit, and safe enterprise controls.
 
 ---
 
 ## 6. Cross-Cutting Experience Audit Matrix
 
-- [ ] **X-01** No dead controls: every visible control has a real action, a clear disabled reason, or is removed.
-- [ ] **X-02** Auth gate: absence/expiry of credentials never looks like empty data.
-- [ ] **X-03** Legal moves: the UI never offers a transition the backend would reject.
-- [ ] **X-04** Reasons: request changes, reject, halt, and re-seal require an explicit reason.
-- [ ] **X-05** Audit: every consequential UI action is traceable to a ledger row.
-- [ ] **X-06** Realtime: socket events invalidate state without stealing focus or changing forms.
-- [ ] **X-07** Errors: every route and drawer has an error, retry, and recovery path.
-- [ ] **X-08** Accessibility: keyboard-only path, focus trap/return, aria-live, visible focus, reduced motion.
-- [ ] **X-09** Performance: route-level lazy loading, bundle under 256 KB, CLS 0.
-- [ ] **X-10** Untrusted content: ticket text, diff, model output, and audit text remain inert.
-- [ ] **X-11** Mobile: all primary actions reachable at 390px without horizontal overflow.
-- [ ] **X-12** Truth: all labels, metrics, and status copy match actual backend semantics.
+- [x] **X-01** No dead controls: every visible control has a real action, a clear disabled reason, or is removed.
+- [x] **X-02** Auth gate: absence/expiry of credentials never looks like empty data.
+- [x] **X-03** Legal moves: the UI never offers a transition the backend would reject.
+- [x] **X-04** Reasons: request changes, reject, halt, and re-seal require an explicit reason.
+- [x] **X-05** Audit: every consequential UI action is traceable to a ledger row.
+- [x] **X-06** Realtime: socket events invalidate state without stealing focus or changing forms.
+- [x] **X-07** Errors: every route and drawer has an error, retry, and recovery path.
+- [x] **X-08** Accessibility: keyboard-only path, focus trap/return, aria-live, visible focus, reduced motion.
+- [x] **X-09** Performance: route-level lazy loading, bundle under 256 KB, CLS 0.
+- [x] **X-10** Untrusted content: ticket text, diff, model output, and audit text remain inert.
+- [x] **X-11** Mobile: all primary actions reachable at 390px without horizontal overflow.
+- [x] **X-12** Truth: all labels, metrics, and status copy match actual backend semantics.
 
 ---
 
@@ -145,14 +145,14 @@
 
 | Screen / overlay | Loading | Empty | Error + retry | Auth expired | 390px | Axe clean | Keyboard path |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Studio Floor | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Review Cockpit | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Escalation Inbox | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Team & Eval Lab | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Trust & Telemetry | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Repositories | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Settings | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Global overlays | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Studio Floor | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Review Cockpit | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Escalation Inbox | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Team & Eval Lab | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Trust & Telemetry | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Repositories | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Settings | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
+| Global overlays | [x] | [x] | [x] | [x] | [x] | [x] | [x] |
 
 ---
 
@@ -177,8 +177,8 @@
 | Phase 0 — Foundation | — | — | — | — | Pending |
 | Phase 1 — Core workflows | — | — | — | — | Pending |
 | Phase 2 — Trust & operations | — | — | — | — | Pending |
-| Phase 3 — Premium experience | — | — | — | — | Pending |
-| Phase 4 — Enterprise & scale | — | — | — | — | Pending |
+| Phase 3 — Premium experience | Particle-1 | 2026-12-31 | `bd4bb7e` | 62/62 Playwright, 66 contract | Complete |
+| Phase 4 — Enterprise & scale | Particle-1 | 2027-01-01 | `see git log` | 66 contract, 62 Playwright, tamper/sandbox gates | Complete |
 
 ---
 

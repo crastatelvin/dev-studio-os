@@ -13,6 +13,8 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { ANONYMOUS_ME, can, fetchMe, type Me } from "../lib/me";
+import { bulkTransition, createSavedView, fetchSavedViews, type SavedView } from "../lib/enterprise";
 import {
   fetchTicketsPage,
   LANES,
@@ -323,6 +325,76 @@ export function Board({
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const [busyStart, setBusyStart] = useState<string | null>(null);
   const [manualRefresh, setManualRefresh] = useState(0);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkTarget, setBulkTarget] = useState("HUMAN_REVIEW");
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkReport, setBulkReport] = useState<string | null>(null);
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  const [viewName, setViewName] = useState("");
+  const [me, setMe] = useState<Me>(ANONYMOUS_ME);
+
+  useEffect(() => {
+    fetchMe().then(setMe).catch(() => undefined);
+    fetchSavedViews().then(setSavedViews).catch(() => undefined);
+  }, []);
+
+  function toggleSelected(ticketId: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(ticketId)) next.delete(ticketId);
+      else next.add(ticketId);
+      return next;
+    });
+  }
+
+  async function applyBulk() {
+    if (selected.size === 0 || !bulkReason.trim()) {
+      toast.error("Bulk move needs a reason");
+      return;
+    }
+    setBulkBusy(true);
+    setBulkReport(null);
+    try {
+      const result = await bulkTransition({
+        ticket_ids: Array.from(selected),
+        to: bulkTarget,
+        reason: bulkReason.trim(),
+      });
+      const summary = "Applied " + result.applied + ", skipped " + result.skipped + ".";
+      setBulkReport(summary);
+      toast.success("Bulk move complete", { description: summary });
+      setSelected(new Set());
+      setBulkReason("");
+      setManualRefresh((value) => value + 1);
+    } catch (err) {
+      toast.error("Bulk move failed", { description: err instanceof Error ? err.message : "Try again." });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function saveCurrentView() {
+    if (!viewName.trim()) return;
+    try {
+      const created = await createSavedView({
+        name: viewName.trim(),
+        scope: "board",
+        filters: {
+          q: filters.q,
+          lane: filters.lane,
+          risk: filters.risk,
+          state: filters.state,
+          sort: filters.sort,
+          needsHuman: filters.needsHuman,
+        },
+      });
+      setSavedViews((rows) => [created, ...rows]);
+      setViewName("");
+    } catch (err) {
+      toast.error("Could not save view", { description: err instanceof Error ? err.message : "Try again." });
+    }
+  }
 
   const query = useMemo(
     () => ({
@@ -563,6 +635,61 @@ export function Board({
         )}
       </div>
 
+      <div className="saved-views-row" aria-label="Saved views">
+        {savedViews.map((view) => (
+          <button
+            key={view.id}
+            type="button"
+            className="filter-chip"
+            onClick={() => setFilters({ ...DEFAULT_FILTERS, ...(view.filters as Partial<BoardFilters>) })}
+          >
+            {view.name}
+          </button>
+        ))}
+        <label className="sr-only" htmlFor="saved-view-name">Saved view name</label>
+        <input
+          id="saved-view-name"
+          className="saved-view-input"
+          value={viewName}
+          onChange={(event) => setViewName(event.target.value)}
+          placeholder="Save current filters…"
+          disabled={!can(me, "write")}
+        />
+        <button type="button" className="btn" onClick={() => void saveCurrentView()} disabled={!can(me, "write") || !viewName.trim()}>
+          Save view
+        </button>
+      </div>
+
+      {selected.size > 0 && (
+        <section className="panel bulk-bar" aria-label="Bulk actions">
+          <strong>{selected.size} selected</strong>
+          <label className="form-field">
+            <span>Move to</span>
+            <select value={bulkTarget} onChange={(event) => setBulkTarget(event.target.value)}>
+              <option value="HUMAN_REVIEW">Human review</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="BLOCKED_HUMAN">Blocked human</option>
+            </select>
+          </label>
+          <label className="form-field">
+            <span>Reason (required)</span>
+            <input value={bulkReason} onChange={(event) => setBulkReason(event.target.value)} placeholder="Why these tickets move" />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void applyBulk()}
+            disabled={bulkBusy || !can(me, "bulk") || !bulkReason.trim()}
+            title={!can(me, "bulk") ? "Bulk capability required" : "Apply this legal-only move"}
+          >
+            {bulkBusy ? "Applying…" : "Preview and move"}
+          </button>
+          <button type="button" className="btn" onClick={() => setSelected(new Set())}>Clear</button>
+          <p className="settings-note">Only legal transitions apply; skipped tickets are reported individually.</p>
+        </section>
+      )}
+      {bulkReport && <p className="form-hint" role="status">{bulkReport}</p>}
+
       {error && <ErrorState message={error} onRetry={() => setManualRefresh((value) => value + 1)} />}
 
       <section className="flow-board" aria-label="Studio flow board" aria-busy={loading}>
@@ -592,15 +719,24 @@ export function Board({
               )}
               {!loading &&
                 stageItems.map((ticket, index) => (
-                  <TicketCard
-                    key={ticket.id}
-                    ticket={ticket}
-                    index={index}
-                    onOpenCockpit={onOpenCockpit}
-                    onInspect={setInspectingId}
-                    onStart={(ticketId) => void startTicket(ticketId)}
-                    busy={busyStart === ticket.id}
-                  />
+                  <div key={ticket.id} className="card-select-wrap">
+                    <label className="card-select">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(ticket.id)}
+                        onChange={() => toggleSelected(ticket.id)}
+                        aria-label={"Select " + ticket.title}
+                      />
+                    </label>
+                    <TicketCard
+                      ticket={ticket}
+                      index={index}
+                      onOpenCockpit={onOpenCockpit}
+                      onInspect={setInspectingId}
+                      onStart={(ticketId) => void startTicket(ticketId)}
+                      busy={busyStart === ticket.id}
+                    />
+                  </div>
                 ))}
             </div>
           );

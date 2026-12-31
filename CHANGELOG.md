@@ -3,6 +3,39 @@
 All notable changes to Dev Studio OS are recorded here. Versions are Git tags; the
 project follows semantic versioning from the Phase milestones.
 
+## v1.1.0 — 2027-01-01
+
+### Added
+- Role-based capabilities for admin, reviewer, and viewer with server-side enforcement
+  and a capability-aware operator menu.
+- OIDC authorization-code login, signed HttpOnly session cookies, CSRF-protected
+  session writes, logout, and preserved post-login routes.
+- Ticket review claims, assignment, and lightweight presence indicators with
+  concurrency protection and audit rows.
+- Admin-only Policy studio with validated revisions, a locked L0 lane, and
+  suggestion-only trust promotion.
+- Eval Studio campaigns with budget caps, Pareto comparison, and explicit human
+  promotion.
+- Evidence assistant that cites only the current ticket's checks and audit rows and
+  records provenance and cost.
+- Board multi-select bulk moves with legal-move previews and per-item reports, plus
+  saved filter views.
+- Per-operator notification routing rules with quiet hours, digest flags, test
+  delivery, and retry status.
+- PWA manifest and service worker, offline read-only shell/cache behavior, and
+  reconnect-to-act warnings.
+- Retention windows for blobs and eval evidence, redacted evidence export, and
+  redaction utilities that preserve the audit ledger.
+- Contract and Playwright tests covering the enterprise controls.
+
+### Security
+- Viewer sessions cannot mutate; reviewers can decide but cannot edit policy;
+  admin-only routes enforce capabilities server-side.
+- Session-authenticated mutations require a matching CSRF header; session cookies
+  are HttpOnly and SameSite=Lax.
+- Evidence export and assistant answers redact secret patterns and never include
+  credentials; the assistant has no mutation tools.
+
 ## v1.0.0 — 2026-12-31
 
 Release includes the compressed 10-ticket D-5.6 dogfood report (`DOGFOOD_REPORT.md`);

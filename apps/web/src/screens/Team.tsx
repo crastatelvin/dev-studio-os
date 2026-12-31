@@ -20,6 +20,7 @@ import {
   type TeamPayload,
 } from "../team";
 import { ErrorState } from "../components/States";
+import { EvalCampaigns } from "../components/EvalCampaigns";
 
 const ROLE_ACCENT: Record<string, string> = {
   architect: "architect",
@@ -564,6 +565,7 @@ export function Team() {
             runLoading={runLoading}
             runError={runError}
           />
+          <EvalCampaigns />
         </>
       )}
 

@@ -51,6 +51,9 @@ export const TICKET_DETAIL = {
   spec_approved_by: "Dev Crasta",
   spec_approved_at: "2026-12-31T11:45:00Z",
   spec_sha: "c".repeat(64),
+  assignee: null,
+  claimed_by: null,
+  claimed_at: null,
 };
 
 export const SPEC = {
@@ -507,7 +510,7 @@ export const ME_OPERATOR = {
   email: null,
   auth_method: "operator",
   roles: ["admin"],
-  capabilities: ["read", "write", "approve", "halt", "manage_repositories", "manage_settings"],
+  capabilities: ["read", "write", "approve", "halt", "manage_repositories", "manage_settings", "manage_policy", "manage_campaigns", "manage_routing", "bulk"],
   oidc_enabled: false,
   operator_name: "Dev Crasta",
 };
@@ -816,6 +819,70 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
         item.id === id ? { ...item, read: true } : item,
       );
       return json({ read: true, unread_count: notificationItems.filter((item) => !item.read).length });
+    }
+    if (path === "/api/v1/policy") {
+      const doc = {
+        lanes: {
+          L0: { name: "L0 — advise only", globs: ["infra/prod/**"], autonomy: "spec-and-audit-only" },
+          L1: { name: "L1 — reviewed", globs: ["src/**"], autonomy: "full" },
+        },
+        appetite_defaults: { max_cost_usd: 2.5, max_attempts: 3, max_diff_lines: 500, max_wall_minutes: 60 },
+        trust_promotion: { min_clean_prs: 50, max_reverts: 0, max_tampers: 0, mode: "suggest" },
+      };
+      if (route.request().method() === "PUT") {
+        return json({ version: 1, base_version: "config", document: body.document ?? doc, summary: String(body.summary ?? ""), effective: body.document ?? doc, updated_by: "human", updated_at: "2026-12-31T12:10:00Z" });
+      }
+      return json({ version: 0, base_version: "config", document: doc, summary: "Active configuration from studio.config.yaml", effective: doc, updated_by: null, updated_at: null });
+    }
+    if (path === "/api/v1/notification-rules") {
+      if (route.request().method() === "POST") {
+        return json({ id: "rule-new", owner: "human", name: String(body.name ?? "Rule"), event: String(body.event ?? "*"), repo_id: null, severity: null, channel: String(body.channel ?? "browser"), target: String(body.target ?? ""), quiet_start: body.quiet_start ?? null, quiet_end: body.quiet_end ?? null, digest: Boolean(body.digest), enabled: true, created_at: "2026-12-31T12:10:00Z" }, 201);
+      }
+      return json([]);
+    }
+    if (path.startsWith("/api/v1/notification-rules/")) {
+      if (path.endsWith("/test")) return json({ ok: true, channel: "slack", status: "succeeded", delivery_id: "del-1", message: "Test notification delivered to the configured channel." });
+      return json({ id: "rule-new", owner: "human", name: "Rule", event: "*", repo_id: null, severity: null, channel: "slack", target: "#studio", quiet_start: null, quiet_end: null, digest: false, enabled: Boolean(body.enabled), created_at: "2026-12-31T12:10:00Z" });
+    }
+    if (path === "/api/v1/admin/retention") {
+      const status = { audit_days: 400, blob_days: 30, eval_days: 180, deleted_blobs: 0, deleted_eval_cases: 0, audit_rows_preserved: true };
+      if (route.request().method() === "POST") return json(status);
+      return json(status);
+    }
+    if (path === "/api/v1/admin/retention/run") {
+      return json({ audit_days: 400, blob_days: 30, eval_days: 180, deleted_blobs: 1, deleted_eval_cases: 0, audit_rows_preserved: true });
+    }
+    if (path === "/api/v1/saved-views") {
+      if (route.request().method() === "POST") return json({ id: "view-1", owner: "human", name: String(body.name ?? "View"), scope: "board", filters: body.filters ?? {}, created_at: "2026-12-31T12:10:00Z" }, 201);
+      return json([]);
+    }
+    if (path === "/api/v1/presence/heartbeat" || path === "/api/v1/presence") {
+      return json({ actors: [{ actor: "human", display_name: "Dev Crasta", ticket_id: "ticket-1", last_seen: 1 }] });
+    }
+    if (path === "/api/v1/evals/campaigns") {
+      if (route.request().method() === "POST") {
+        return json({ id: "campaign-1", name: String(body.name ?? "Campaign"), suite: String(body.suite ?? "golden"), profiles: body.profiles ?? [], budget_cap_usd: Number(body.budget_cap_usd ?? 2), status: "draft", run_id: null, result: null, created_by: "human", created_at: "2026-12-31T12:10:00Z" }, 201);
+      }
+      return json([]);
+    }
+    if (path.endsWith("/run") && path.startsWith("/api/v1/evals/campaigns/")) {
+      return json({ campaign: { id: "campaign-1", name: "Campaign", suite: "golden", profiles: ["a", "b"], budget_cap_usd: 2, status: "completed", run_id: "run-3", result: {}, created_by: "human", created_at: "2026-12-31T12:10:00Z" }, comparison: { profiles: [] }, promotion_suggestions: [], note: "Promotion requires explicit human approval; the studio never auto-promotes a profile." });
+    }
+    if (path === "/api/v1/tickets/ticket-1/claim") {
+      return json({ ticket_id: "ticket-1", assignee: "human", claimed_by: "human", claimed_at: "2026-12-31T12:10:00Z" });
+    }
+    if (path === "/api/v1/tickets/ticket-1/assign") {
+      return json({ ticket_id: "ticket-1", assignee: "human" });
+    }
+    if (path === "/api/v1/tickets/ticket-1/assistant") {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      return json({ answer: "Evidence shows two passing checks.", citations: [{ kind: "check", ref: "check-1", quote: "pytest-acceptance exited 0 with status pass." }], provenance: "deterministic-evidence-v1", cost_usd: 0.0002, interaction_id: "assistant-1" });
+    }
+    if (path === "/api/v1/tickets/bulk") {
+      return json({ applied: 1, skipped: 0, results: [{ ticket_id: "ticket-1", ok: true, status: "HUMAN_REVIEW", reason: null }] });
+    }
+    if (path === "/api/v1/tickets/ticket-1/export") {
+      return json({ ticket_id: "ticket-1", exported_at: "2026-12-31T12:10:00Z", redactions: 1, packet: {} });
     }
     return json({ code: "studio.not_found", message: "not mocked", detail: null }, 404);
   });

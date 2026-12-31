@@ -44,6 +44,44 @@ export interface ApiRequestInit extends Omit<RequestInit, "body"> {
   auth?: boolean;
 }
 
+const CACHE_PREFIX = "studio.cache:";
+
+function getCsrfToken(): string {
+  try {
+    const match = document.cookie.match(/(?:^|; )studio_csrf=([^;]+)/);
+    return match && match[1] ? decodeURIComponent(match[1]) : "";
+  } catch {
+    return "";
+  }
+}
+
+function cacheKey(path: string): string {
+  return CACHE_PREFIX + path;
+}
+
+function readCache<T>(path: string): { data: T; cachedAt: number } | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey(path));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data: T; cachedAt: number };
+    if (typeof parsed.cachedAt !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(path: string, data: unknown): void {
+  try {
+    window.localStorage.setItem(
+      cacheKey(path),
+      JSON.stringify({ data, cachedAt: Date.now() }),
+    );
+  } catch {
+    // Storage may be unavailable or full; offline caching is best-effort.
+  }
+}
+
 function messageFromPayload(payload: unknown, fallback: string): { message: string; code: string } {
   if (typeof payload === "object" && payload !== null) {
     const record = payload as Record<string, unknown>;
@@ -67,13 +105,39 @@ async function apiRequest<T>(
   if (init.auth !== false && token && !headers.has("Authorization")) {
     headers.set("Authorization", "Bearer " + token);
   }
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = getCsrfToken();
+    if (csrf && !headers.has("X-CSRF-Token")) headers.set("X-CSRF-Token", csrf);
+  }
   const { body: rawBody, ...requestRest } = init;
   const requestInit: RequestInit = { ...requestRest, headers };
   if (rawBody !== undefined) requestInit.body = JSON.stringify(rawBody);
+  if (method !== "GET" && typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new ApiError("You are offline. Reconnect to act.", 0, "studio.offline");
+  }
   let response: Response;
   try {
     response = await fetch(path, requestInit);
   } catch (error) {
+    if (method === "GET") {
+      const cached = readCache<T>(path);
+      if (cached) {
+        try {
+          window.dispatchEvent(
+            new CustomEvent("studio:offline-cache", {
+              detail: { path, cachedAt: cached.cachedAt },
+            }),
+          );
+        } catch {
+          // Private browsing can restrict CustomEvent dispatch.
+        }
+        return {
+          response: new Response(null, { status: 200 }),
+          data: cached.data,
+        };
+      }
+    }
     throw new ApiError(
       error instanceof Error ? error.message : "Network unavailable",
       0,
@@ -100,7 +164,9 @@ async function apiRequest<T>(
     throw new ApiError(message, response.status, code, payload);
   }
   if (response.status === 204) return { response, data: undefined as T };
-  return { response, data: (await response.json()) as T };
+  const data = (await response.json()) as T;
+  if (method === "GET") writeCache(path, data);
+  return { response, data };
 }
 
 export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Promise<T> {

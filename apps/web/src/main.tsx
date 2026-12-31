@@ -18,3 +18,9 @@ createRoot(root).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+if ("serviceWorker" in navigator && import.meta.env.PROD && !navigator.webdriver) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
