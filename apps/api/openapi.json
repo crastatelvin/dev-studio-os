@@ -1054,6 +1054,24 @@
               "title": "Status",
               "type": "string"
             }
+          },
+          {
+            "description": "Only escalations for this ticket",
+            "in": "query",
+            "name": "ticket_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only escalations for this ticket",
+              "title": "Ticket Id"
+            }
           }
         ],
         "responses": {
@@ -1898,6 +1916,24 @@
               "default": "open",
               "title": "Status",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only escalations for this ticket",
+            "in": "query",
+            "name": "ticket_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only escalations for this ticket",
+              "title": "Ticket Id"
             }
           }
         ],
