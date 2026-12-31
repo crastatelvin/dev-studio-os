@@ -128,7 +128,7 @@ class QueueWorker:
                 blobs=self.blobs or BlobStore(self.settings.blob_dir),
                 worktree=worktree.path,
                 runner=self.runner,
-                auto_approve=True,
+                auto_approve=False,
             )
             await pipeline.run(ticket.id)
 

@@ -12,6 +12,7 @@ import pytest
 from studio_api.cli import app
 from studio_core.enums import CheckKind
 from studio_db import Database, Repository
+from studio_evals.checks import CheckSet
 from studio_evals.gate import CheckSpec
 from studio_orchestrator.tickets import TicketService
 from typer.testing import CliRunner
@@ -131,15 +132,18 @@ def test_studio_run_reaches_human_review_offline(
     # The host has no gitleaks/semgrep/bandit; the machine gate is proven by its own
     # suite (D-1.10/D-1.13), so the CLI e2e gates on the acceptance tests alone.
     monkeypatch.setattr(
-        "studio_orchestrator.pipeline.default_python_specs",
-        lambda: [
-            CheckSpec(
-                kind=CheckKind.ACCEPTANCE,
-                name="pytest-acceptance",
-                command="python -m pytest tests/acceptance -q --no-header",
-                timeout_s=120.0,
-            )
-        ],
+        "studio_orchestrator.pipeline.checkset_for",
+        lambda _root: CheckSet(
+            name="e2e",
+            specs=[
+                CheckSpec(
+                    kind=CheckKind.ACCEPTANCE,
+                    name="pytest-acceptance",
+                    command="python -m pytest tests/acceptance -q --no-header",
+                    timeout_s=120.0,
+                )
+            ],
+        ),
     )
 
     answers = tmp_path / "answers.json"
@@ -167,6 +171,7 @@ def test_studio_run_reaches_human_review_offline(
             str(repo),
             "--answers",
             str(answers),
+            "--auto-approve",
         ],
     )
     elapsed = time.monotonic() - start

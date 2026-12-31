@@ -66,6 +66,7 @@ class TamperReport:
 
 
 _SEAL_DIRS = ("tests/acceptance", "tests/golden")
+_IGNORED_PARTS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
 
 
 def _collect_files(root: Path) -> dict[str, str]:
@@ -76,6 +77,10 @@ def _collect_files(root: Path) -> dict[str, str]:
         if not d.exists():
             continue
         for path in sorted(d.rglob("*")):
+            if any(part in _IGNORED_PARTS for part in path.relative_to(root).parts):
+                continue
+            if path.suffix == ".pyc":
+                continue
             if path.is_symlink():
                 # Symlinks are recorded as a special sentinel; verify will catch them
                 manifest[str(path.relative_to(root))] = "SYMLINK"
@@ -100,14 +105,10 @@ def verify_seal(wt_path: Path | str, expected_sha256: str) -> SealResult:
     result = compute_seal(wt_path)
     if result.sha256 == expected_sha256:
         return result
-    # Build detailed tamper report. The original manifest is not available here, only
-    # the expected digest, so every entry in the current manifest is reported.
-
-    report = TamperReport(
-        expected=expected_sha256,
-        actual=result.sha256,
-        modified=[p for p, h in result.files.items() if h != "SYMLINK"],
-    )
+    # Only the expected digest is available here, so we cannot know which file changed
+    # without the original manifest. Report a digest mismatch instead of falsely labelling
+    # every current file as modified.
+    report = TamperReport(expected=expected_sha256, actual=result.sha256)
     raise TamperDetectedError(
         f"TAMPER_ALERT: seal mismatch — {report.summary()}",
         expected=expected_sha256,
@@ -133,8 +134,8 @@ def verify_seal_detailed(
             symlinked.append(rel)
         elif actual[rel] != expected_manifest[rel]:
             modified.append(rel)
-    # Also check newly added symlinks
-    for rel in added:
+    # Also check newly added symlinks without mutating the list while iterating.
+    for rel in list(added):
         if actual[rel] == "SYMLINK":
             symlinked.append(rel)
             added.remove(rel)

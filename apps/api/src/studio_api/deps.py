@@ -17,6 +17,8 @@ from studio_core.config import Settings
 from studio_core.errors import ForbiddenError
 from studio_db import Database
 
+from studio_api.oidc import OidcConfig, OidcError, verify_oidc_token
+
 
 def get_settings(request: Request) -> Settings:
     """Settings loaded once at application startup."""
@@ -74,7 +76,36 @@ def require_human_token(
         raise ForbiddenError("invalid human token")
 
 
+async def require_human_auth(
+    settings: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
+    """Accept the operator bearer token or a verified OIDC human token.
+
+    Both are human credentials. Fail closed when neither is configured, and never
+    fall back to an unauthenticated request.
+    """
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise ForbiddenError("human action requires 'Authorization: Bearer <token>'")
+    presented = authorization[7:].strip()
+    expected = settings.human_token
+    if expected and hmac.compare_digest(presented, expected):
+        return
+    oidc = OidcConfig.from_env()
+    if oidc is not None:
+        try:
+            await verify_oidc_token(presented, oidc)
+        except OidcError as exc:
+            raise ForbiddenError(f"invalid human credentials: {exc}") from exc
+        return
+    if not expected:
+        raise ForbiddenError(
+            "human actions are disabled: STUDIO_HUMAN_TOKEN and OIDC are not configured"
+        )
+    raise ForbiddenError("invalid human token")
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 DatabaseDep = Annotated[Database, Depends(get_database)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-HumanDep = Annotated[None, Depends(require_human_token)]
+HumanDep = Annotated[None, Depends(require_human_auth)]

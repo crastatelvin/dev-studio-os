@@ -67,6 +67,8 @@ SEALED_DEFAULTS: Final[tuple[str, ...]] = (
     ".github/**",
     "pyproject.toml",
     "studio.config.yaml",
+    "AGENTS.md",
+    "**/AGENTS.md",
     "sandboxes/**",
     "CODEOWNERS",
     ".git/**",

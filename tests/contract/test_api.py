@@ -48,7 +48,9 @@ async def database() -> AsyncIterator[Database]:
 async def client(settings: Settings, database: Database) -> AsyncIterator[AsyncClient]:
     app = create_app(settings=settings, database=database)
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://studio") as http:
+    async with AsyncClient(
+        transport=transport, base_url="http://studio", headers=HUMAN_AUTH
+    ) as http:
         yield http
 
 
@@ -238,8 +240,8 @@ async def test_merge_approval_requires_the_operator_token(
     url = f"/tickets/{ticket['id']}/transition"
     approve = {"to": "MERGING", "actor": "human"}
 
-    # 1. No header at all.
-    resp = await client.post(url, json=approve)
+    # 1. No usable header at all.
+    resp = await client.post(url, json=approve, headers={"Authorization": ""})
     assert resp.status_code == 403
     assert resp.json()["code"] == "studio.forbidden"
 
@@ -274,9 +276,8 @@ async def test_unconfigured_human_token_fails_closed(database: Database, repo: R
     app = create_app(settings=settings, database=database)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://studio") as http:
-        ticket = await _new_ticket(http, repo.id)
         resp = await http.post(
-            f"/tickets/{ticket['id']}/transition",
+            "/tickets/missing/transition",
             json={"to": "SPEC_DRAFTING", "actor": "human"},
             headers={"Authorization": "Bearer anything"},
         )
@@ -383,7 +384,9 @@ async def test_run_endpoint_404s_for_unknown_ticket(settings: Settings, database
     app.state.runner = _Runner()
     assert isinstance(app.state.runner, StageRunner)
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://studio") as http:
+    async with AsyncClient(
+        transport=transport, base_url="http://studio", headers=HUMAN_AUTH
+    ) as http:
         resp = await http.post("/tickets/missing/run", params={"role": "architect"})
     assert resp.status_code == 404
 
@@ -453,3 +456,20 @@ async def test_startup_refuses_without_a_signing_key(database: Database) -> None
         app = create_app(settings=unkeyed, database=database)
         async with app.router.lifespan_context(app):
             pass
+
+
+async def test_write_endpoints_require_human_auth(
+    settings: Settings, database: Database, repo: Repository
+) -> None:
+    app = create_app(settings=settings, database=database)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://studio") as http:
+        assert (
+            await http.post("/tickets", json={"repo_id": repo.id, "title": "x"})
+        ).status_code == 403
+        assert (
+            await http.post("/repositories", json={"name": "x", "local_path": "/tmp/x"})
+        ).status_code == 403
+        assert (
+            await http.post("/tickets/missing/run", params={"role": "architect"})
+        ).status_code == 403

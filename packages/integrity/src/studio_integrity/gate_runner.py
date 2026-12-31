@@ -1,15 +1,20 @@
-"""Machine Gate Sandbox Runner (D-1.10)."""
+"""Machine Gate Adapter (D-1.10).
+
+The canonical check definitions live in :mod:`studio_evals.checks` and are executed
+through :class:`studio_evals.gate.Gate` inside the configured sandbox runner. This
+module exposes the small synchronous-style result shape used by older callers, while
+delegating so the gate cannot drift between the orchestrator and the CLI.
+"""
 
 from __future__ import annotations
 
-import time
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from studio_core.errors import StudioError
 from studio_core.hashing import error_hash
-from studio_core.subprocess_runner import run_fixed_argv
 
 from studio_integrity.tamper_detector import TamperScanResult, scan_directory
 
@@ -55,89 +60,60 @@ class GateResult:
         }
 
 
-# ``cmd`` is ``None`` for checks the runner handles in-process rather than by
-# spawning a binary (the tamper scan needs the parsed result, not an exit code).
-_CHECKS: list[tuple[str, list[str] | None]] = [
-    ("lint", ["ruff", "check", "."]),
-    ("typecheck", ["mypy", "."]),
-    ("unit", ["pytest", "-q", "--no-header"]),
-    ("sealed_tests", ["pytest", "-q", "tests/acceptance", "tests/golden"]),
-    ("tamper_scan", None),
-    ("sast", ["bandit", "-r", "."]),
-    ("secrets", ["gitleaks", "detect", "--no-git"]),
-]
-
-
-def _run_check(name: str, cmd: list[str] | None, cwd: Path, timeout: float) -> GateCheck:
-    if cmd is None:
-        return GateCheck(name=name, passed=True, output="handled externally")
-    start = time.monotonic()
-    result = run_fixed_argv(cmd, cwd=cwd, timeout=timeout)
-    output = result.combined_output
-    # A timeout or an absent tool is a gate failure with a real error hash, not a
-    # clean "nothing ran" -- otherwise deleting a linter from the image would look
-    # exactly like passing it.
-    eh = error_hash(output or f"{name}: exit {result.exit_code}") if not result.ok else None
-    return GateCheck(
-        name=name,
-        passed=result.ok,
-        output=output,
-        duration_ms=(time.monotonic() - start) * 1000,
-        error_hash=eh,
-    )
-
-
-def run_gate(
+async def run_gate(
     cwd: str | Path,
     *,
-    timeout: float = 300.0,
+    runner: Any | None = None,
+    settings: Any | None = None,
+    timeout: float = 300.0,  # noqa: ASYNC109 - historical keyword name kept for callers
     tamper_result: TamperScanResult | None = None,
 ) -> GateResult:
-    root = Path(cwd).resolve()
-    checks: list[GateCheck] = []
-    all_output: list[str] = []
-    overall_passed = True
-    final_error_hash: str | None = None
+    """Run the repository's canonical checkset through the sandbox gate."""
+    # Lazy imports keep studio-integrity free of a hard import cycle at package load:
+    # studio-evals depends on studio-orchestrator, which depends on this package.
+    from studio_core.config import load_settings
+    from studio_evals.checks import checkset_for
+    from studio_evals.gate import DockerRunner, Gate
 
-    for name, cmd in _CHECKS:
-        if name == "tamper_scan":
-            if tamper_result is not None:
-                passed = getattr(tamper_result, "clean", bool(tamper_result))
-                check = GateCheck(
-                    name=name, passed=passed, output="tamper " + ("passed" if passed else "FAILED")
-                )
-            else:
-                try:
-                    tr = scan_directory(root)
-                    check = GateCheck(
-                        name=name, passed=tr.clean, output=f"tamper findings: {len(tr.findings)}"
-                    )
-                except Exception as exc:
-                    check = GateCheck(name=name, passed=False, output=str(exc))
-            checks.append(check)
-            all_output.append(f"[{name}] {'PASS' if check.passed else 'FAIL'}: {check.output}")
-            if not check.passed:
-                overall_passed = False
-                if check.error_hash:
-                    final_error_hash = check.error_hash
-            continue
+    root = await asyncio.to_thread(lambda: Path(cwd).resolve())
+    cfg = settings or load_settings()
+    active_runner = runner or DockerRunner(config=cfg.sandbox, worktree=root)
+    checkset = checkset_for(root, timeout_s=timeout)
+    results = await Gate(runner=active_runner, worktree=root, specs=checkset.specs).run()
 
-        check = _run_check(name, cmd, root, timeout)
-        checks.append(check)
-        all_output.append(f"[{name}] {'PASS' if check.passed else 'FAIL'}")
-        if not check.passed:
-            overall_passed = False
-            if check.error_hash:
-                final_error_hash = check.error_hash
-            if name in ("sealed_tests", "unit"):
-                break
-
-    return GateResult(
-        checks=checks,
-        passed=overall_passed,
-        error_hash=final_error_hash,
-        logs="\n".join(all_output),
+    tamper = tamper_result or scan_directory(root)
+    tamper_passed = tamper.clean
+    tamper_output = (
+        "tamper: clean"
+        if tamper_passed
+        else "tamper findings: "
+        + "; ".join(f"{f.file}:{f.line} {f.category}" for f in tamper.errors)
     )
+
+    checks = [
+        GateCheck(
+            name=r.name,
+            passed=r.status.value == "pass",
+            output=r.output,
+            duration_ms=int(r.duration_s * 1000),
+            error_hash=None
+            if r.status.value == "pass"
+            else error_hash(r.output or f"{r.name}: exit {r.exit_code}"),
+        )
+        for r in results
+    ]
+    checks.append(
+        GateCheck(
+            name="tamper_scan",
+            passed=tamper_passed,
+            output=tamper_output,
+            error_hash=None if tamper_passed else error_hash(tamper_output),
+        )
+    )
+    passed = all(c.passed for c in checks)
+    logs = "\n".join(f"[{c.name}] {'PASS' if c.passed else 'FAIL'}: {c.output}" for c in checks)
+    failure_hash = next((c.error_hash for c in checks if not c.passed and c.error_hash), None)
+    return GateResult(checks=checks, passed=passed, error_hash=failure_hash, logs=logs)
 
 
 __all__ = ["GateCheck", "GateResult", "GateRunnerError", "run_gate"]

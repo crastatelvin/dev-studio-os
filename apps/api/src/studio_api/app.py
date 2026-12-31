@@ -17,11 +17,12 @@ from typing import Any
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from studio_core.config import Settings, load_settings
-from studio_core.errors import StudioError
+from studio_core.errors import ForbiddenError, StudioError
 from studio_core.tracing import setup_tracing, shutdown_tracing
 from studio_db import Database
 
 from studio_api import __version__
+from studio_api.deps import require_human_auth
 from studio_api.hub import EventHub
 from studio_api.routes.audit import router as audit_router
 from studio_api.routes.escalations import router as escalations_router
@@ -163,6 +164,16 @@ def _websocket_route(app: FastAPI) -> None:
     @app.websocket("/ws")
     async def events(websocket: WebSocket) -> None:
         """Stream coalesced event frames to one cockpit client."""
+        settings: Settings = websocket.app.state.settings
+        token = websocket.query_params.get("token")
+        authorization = websocket.headers.get("authorization")
+        if token and not authorization:
+            authorization = f"Bearer {token}"
+        try:
+            await require_human_auth(settings, authorization)
+        except ForbiddenError:
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
         hub: EventHub = websocket.app.state.hub
         queue = hub.subscribe()

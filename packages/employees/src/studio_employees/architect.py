@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,6 +117,18 @@ def build_prompt(ticket: Ticket, repo: Repository | None, *, agents_md: str = ""
     )
 
 
+def load_agents_md(repo: Repository | None, *, limit: int = 20000) -> str:
+    """Read the repository's AGENTS.md as untrusted guidance for the Architect."""
+    if repo is None:
+        return ""
+    path = Path(repo.local_path) / "AGENTS.md"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text[:limit]
+
+
 def estimate_call_usd(ticket: Ticket, repo: Repository | None, model: ModelSpec) -> float:
     """A realistic upper bound on one spec call, from the declared price table.
 
@@ -194,7 +207,7 @@ class Architect:
 
         # Pre-flight. Refusing here costs nothing; refusing after the call is a report.
         state = await require_headroom(self.session, ticket, estimated_usd=estimate)
-        user = build_prompt(ticket, repo)
+        user = build_prompt(ticket, repo, agents_md=load_agents_md(repo))
         digest = input_digest(ticket, SYSTEM_PROMPT, user, model.model_id)
         attempt = await self._next_attempt(ticket.id)
         prior_state = TicketState(ticket.status)

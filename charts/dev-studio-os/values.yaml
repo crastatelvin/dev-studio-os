@@ -39,7 +39,6 @@ secretEnv:
   STUDIO_HUMAN_TOKEN: ""
   GITHUB_WEBHOOK_SECRET: ""
   GITHUB_TOKEN: ""
-  KILOCODE_API_KEY: ""
   OPENAI_API_KEY: ""
   ANTHROPIC_API_KEY: ""
 
@@ -48,6 +47,9 @@ networkPolicy:
   ingressNamespace: ingress-nginx
   litellmPort: 4000
   dnsNamespace: kube-system
+  databasePort: 5432
+  otelPort: 4317
+  externalHttpsPort: 443
 
 litellm:
   enabled: true
@@ -60,6 +62,9 @@ litellm:
 worker:
   enabled: true
   replicaCount: 1
+  dockerSocket:
+    enabled: true
+    path: /var/run/docker.sock
 
 persistence:
   enabled: true

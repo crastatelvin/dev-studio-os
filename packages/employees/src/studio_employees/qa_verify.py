@@ -127,7 +127,8 @@ class QAVerifier:
             coverage = CoverageDelta(before=coverage_before, after=coverage_after)
 
         screenshot_refs = [
-            self.blobs.put_bytes(data, media_type="image/png") for data in screenshots
+            await self.blobs.put_binary(self.session, data, media_type="image/png")
+            for data in screenshots
         ]
 
         report_notes = [*notes]

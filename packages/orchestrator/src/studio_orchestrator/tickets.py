@@ -72,6 +72,9 @@ _STATE_ENTRY_FIELDS: dict[str, tuple[str, ...]] = {
     # per-file manifest travel with the transition so the gate can verify the tree
     # it later runs is the one QA authored (DS-02).
     TicketState.TESTS_SEALED.value: ("seal_sha", "sealed_manifest", "sealed_at", "base_commit"),
+    # A gate/Builder send-back records the failure that caused it so a second identical
+    # failure can be recognised as STUCK without another model call.
+    TicketState.BUILDING.value: ("last_error_hash", "last_error_text"),
     TicketState.MERGING.value: ("review_started_at",),
     TicketState.MERGED.value: ("merged_commit", "finished_at", "review_finished_at"),
     TicketState.REJECTED.value: ("finished_at",),

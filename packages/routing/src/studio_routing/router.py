@@ -17,7 +17,7 @@ import dataclasses
 from typing import Protocol
 
 from studio_core.config import ModelSpec, Settings
-from studio_core.errors import ConfigError, StudioError
+from studio_core.errors import BudgetExceededError, ConfigError, StudioError
 from studio_core.tracing import span
 
 from studio_routing.provider import Completion
@@ -66,7 +66,7 @@ class RouterState:
 
     def check_budget(self) -> None:
         if self.total_usd >= self.budget_cap:
-            raise StudioError(
+            raise BudgetExceededError(
                 f"Budget exceeded: ${self.total_usd:.4f} >= ${self.budget_cap:.4f}",
             )
 
@@ -96,7 +96,7 @@ class ModelRouter:
     def _check_invariant(self) -> None:
         builder_family = self.settings.models.family("builder")
         reviewer_family = self.settings.models.family("reviewer")
-        if builder_family == reviewer_family:
+        if builder_family == reviewer_family or not self.settings.reviewer_family_differs():
             raise InvariantViolationError(
                 f"Maker != Checker violated: builder and reviewer share family '{builder_family}'",
             )
@@ -141,7 +141,7 @@ class ModelRouter:
         if self.provider is None:
             raise ConfigError("No provider configured")
         if self.state.budget_status() == "HARD":
-            raise StudioError("Budget hard cap reached")
+            raise BudgetExceededError("Budget hard cap reached")
         with span(
             "gen_ai.chat",
             {

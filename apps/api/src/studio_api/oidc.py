@@ -8,6 +8,8 @@ Wrong signature, issuer, audience or expiry fails closed with ``OidcError``.
 from __future__ import annotations
 
 import os
+import time
+import urllib.parse
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +31,12 @@ class OidcConfig:
     jwks_url: str
     admin_emails: tuple[str, ...] = ()
     email_domain: str | None = None
+
+    def __post_init__(self) -> None:
+        for name, value in (("issuer", self.issuer), ("jwks_url", self.jwks_url)):
+            parsed = urllib.parse.urlparse(value)
+            if parsed.scheme != "https" or not parsed.hostname:
+                raise OidcError(f"OIDC {name} must be an https URL with a hostname")
 
     @classmethod
     def from_env(cls) -> OidcConfig | None:
@@ -53,13 +61,14 @@ class OidcIdentity:
     email: str | None = None
     name: str | None = None
     groups: tuple[str, ...] = ()
-
-    @property
-    def is_admin(self) -> bool:
-        return False
+    is_admin: bool = False
 
 
 JwksFetcher = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+_JWKS_TTL_SECONDS = 300.0
+_JWKS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 async def _fetch_jwks(url: str) -> dict[str, Any]:
@@ -72,6 +81,16 @@ async def _fetch_jwks(url: str) -> dict[str, Any]:
         return payload
 
 
+async def _get_jwks(url: str) -> dict[str, Any]:
+    now = time.monotonic()
+    cached = _JWKS_CACHE.get(url)
+    if cached is not None and now < cached[0]:
+        return cached[1]
+    payload = await _fetch_jwks(url)
+    _JWKS_CACHE[url] = (now + _JWKS_TTL_SECONDS, payload)
+    return payload
+
+
 async def verify_oidc_token(
     token: str,
     config: OidcConfig,
@@ -82,7 +101,7 @@ async def verify_oidc_token(
     """Verify a bearer token and return the human identity behind it."""
     if not token:
         raise OidcError("missing OIDC bearer token")
-    fetch = fetcher or _fetch_jwks
+    fetch = fetcher or _get_jwks
     try:
         jwks = await fetch(config.jwks_url)
         key_set = PyJWKSet.from_dict(jwks)
@@ -91,7 +110,12 @@ async def verify_oidc_token(
         if algorithm not in {"RS256", "RS384", "RS512", "ES256", "ES384", "ES512"}:
             raise OidcError(f"unsupported OIDC signing algorithm: {algorithm!r}")
         kid = unverified.get("kid")
-        signing_key = key_set[kid] if isinstance(kid, str) and kid else key_set.keys[0]
+        if not isinstance(kid, str) or not kid:
+            raise OidcError("OIDC token is missing the key id (kid) header")
+        try:
+            signing_key = key_set[kid]
+        except KeyError as exc:
+            raise OidcError(f"OIDC token references unknown key id: {kid}") from exc
         claims = jwt.decode(
             token,
             signing_key.key,
@@ -106,13 +130,12 @@ async def verify_oidc_token(
         raise OidcError(f"OIDC token rejected: {exc}") from exc
 
     email = str(claims["email"]).lower() if claims.get("email") else None
-    if (
-        config.email_domain
-        and not allow_admin
-        and (email is None or not email.endswith("@" + config.email_domain.lower()))
+    if config.email_domain and (
+        email is None or not email.endswith("@" + config.email_domain.lower())
     ):
         raise OidcError("OIDC identity email is outside the allowed domain")
-    if allow_admin and config.admin_emails and (email is None or email not in config.admin_emails):
+    is_admin = bool(email is not None and email in config.admin_emails)
+    if allow_admin and not is_admin:
         raise OidcError("OIDC identity is not an administrator")
 
     groups = claims.get("groups") or []
@@ -123,6 +146,7 @@ async def verify_oidc_token(
         email=email,
         name=str(claims["name"]) if claims.get("name") else None,
         groups=tuple(str(group) for group in groups),
+        is_admin=is_admin,
     )
 
 

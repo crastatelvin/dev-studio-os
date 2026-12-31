@@ -141,3 +141,49 @@ async def test_slack_and_linear_notifications_only_fire_for_human_states() -> No
         "https://hooks.slack.test/abc",
         "https://hooks.linear.test/def",
     }
+
+
+async def test_oidc_admin_identity_and_hardening(oidc_config: OidcConfig) -> None:
+    private, jwks = _keypair()
+    now = int(time.time())
+    admin = jwt.encode(
+        {
+            "iss": oidc_config.issuer,
+            "aud": oidc_config.audience,
+            "sub": "admin-1",
+            "email": "admin@example.com",
+            "iat": now,
+            "exp": now + 300,
+        },
+        private,
+        algorithm="RS256",
+        headers={"kid": "test-key"},
+    )
+
+    async def fetch(_url: str) -> dict[str, Any]:
+        return jwks
+
+    identity = await verify_oidc_token(admin, oidc_config, allow_admin=True, fetcher=fetch)
+    assert identity.is_admin is True
+
+    missing_kid = jwt.encode(
+        {
+            "iss": oidc_config.issuer,
+            "aud": oidc_config.audience,
+            "sub": "admin-1",
+            "email": "admin@example.com",
+            "iat": now,
+            "exp": now + 300,
+        },
+        private,
+        algorithm="RS256",
+    )
+    with pytest.raises(OidcError, match="kid"):
+        await verify_oidc_token(missing_kid, oidc_config, fetcher=fetch)
+
+    with pytest.raises(OidcError, match="https"):
+        OidcConfig(
+            issuer="http://idp.example",
+            audience="studio",
+            jwks_url="https://idp.example/jwks.json",
+        )

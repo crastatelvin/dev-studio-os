@@ -334,6 +334,8 @@ class Settings(BaseModel):
             problems.append("DS-02: sealed_globs is empty; nothing is sealed")
         if self.sandbox.network != "none":
             problems.append("DS-04: sandbox.network must be 'none'")
+        if self.sandbox.driver == "none":
+            problems.append("DS-04: sandbox.driver must not be 'none'")
         if self.providers:
             declared = set(self.providers)
             for role in ("architect", "builder", "qa", "reviewer", "scribe"):

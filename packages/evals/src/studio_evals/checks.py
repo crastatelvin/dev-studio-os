@@ -205,7 +205,7 @@ def typescript_checkset(*, timeout_s: float = 300.0, run_sast: bool = True) -> C
             CheckSpec(
                 kind=CheckKind.SAST,
                 name="semgrep",
-                command=_semgrep_command(),
+                command=_semgrep_command(*[f"--exclude={p}" for p in IGNORED_PATHS]),
                 timeout_s=300.0,
             )
         )

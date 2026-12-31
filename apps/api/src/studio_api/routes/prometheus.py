@@ -36,7 +36,7 @@ async def prometheus_metrics(session: SessionDep, cfg: SettingsDep) -> Response:
         .select_from(Ticket)
         .where(Ticket.status == TicketState.BLOCKED_TAMPER.value)
     )
-    tamper_total = int(tamper_rows or 0) + int(tamper_tickets or 0)
+    tamper_total = max(int(tamper_rows or 0), int(tamper_tickets or 0))
 
     lines: list[str] = [
         "# HELP studio_tamper_attempts_total Detected sealed-test tamper attempts",

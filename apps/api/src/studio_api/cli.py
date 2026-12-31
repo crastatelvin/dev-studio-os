@@ -249,6 +249,15 @@ def ticket_move(
         result = await TicketService(session).transition(
             ticket_id, TicketState(to), actor=actor, reason=reason
         )
+        resumable = {
+            TicketState.SPEC_APPROVED,
+            TicketState.SPEC_DRAFTING,
+            TicketState.BUILDING,
+        }
+        if result.dst in resumable:
+            from studio_orchestrator.queue import DurableQueue
+
+            await DurableQueue(session).enqueue(ticket_id)
         return result.src.value, result.dst.value, result.event, result.seq
 
     try:
@@ -414,9 +423,9 @@ def run(
     worktree: Path = typer.Option(..., "--worktree", "-w", help="The ticket's worktree path"),
     answers: Path = typer.Option(..., "--answers", help="JSON role -> answer script file"),
     auto_approve: bool = typer.Option(
-        True,
+        False,
         "--auto-approve/--no-auto-approve",
-        help="Approve the spec as the human (offline demo)",
+        help="Approve the spec as the human (offline demo only)",
     ),
     config: str | None = typer.Option(None, "--config", "-c"),
 ) -> None:
@@ -465,7 +474,7 @@ def smoke(
     config: str | None = typer.Option(None, "--config", "-c"),
 ) -> None:
     """Opt-in real-model smoke run of 3 tickets, hard-capped at $2.00."""
-    from studio_evals.gate import LocalRunner
+    from studio_evals.gate import make_sandbox_runner
     from studio_evals.smoke import SmokeDisabledError, SmokeError, require_live_opt_in, run_smoke
     from studio_routing.provider import LiteLLMProvider
 
@@ -486,7 +495,7 @@ def smoke(
                 repo_source=repo,
                 work_area=work_dir,
                 provider=LiteLLMProvider(settings),
-                runner=LocalRunner(),
+                runner=make_sandbox_runner(settings.sandbox, work_dir),
                 budget_cap_usd=budget,
             )
         finally:

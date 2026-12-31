@@ -39,12 +39,15 @@ async def repository_budget_state(session: AsyncSession, repo: Repository) -> Re
     return RepoBudgetState(repo_id=repo.id, spent_usd=float(total or 0), ceiling_usd=ceiling)
 
 
-async def require_repo_headroom(session: AsyncSession, repo: Repository) -> RepoBudgetState:
+async def require_repo_headroom(
+    session: AsyncSession, repo: Repository, *, estimated_usd: float = 0.0
+) -> RepoBudgetState:
     state = await repository_budget_state(session, repo)
-    if state.exceeded:
+    projected = state.spent_usd + max(0.0, estimated_usd)
+    if state.ceiling_usd is not None and projected >= state.ceiling_usd:
         raise BudgetExceededError(
             f"repository {repo.id} reached its ${state.ceiling_usd:.2f} budget ceiling "
-            f"(spent ${state.spent_usd:.4f})"
+            f"(spent ${state.spent_usd:.4f}, requested ${estimated_usd:.4f})"
         )
     return state
 

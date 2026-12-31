@@ -5,19 +5,41 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import urllib.parse
 import urllib.request
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-NOTIFY_STATES = frozenset({"HUMAN_REVIEW", "BLOCKED_HUMAN"})
+NOTIFY_STATES = frozenset({"HUMAN_REVIEW", "BLOCKED_HUMAN", "BLOCKED_TAMPER"})
 Sender = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+
+def _validated_webhook(url: str | None, *, name: str) -> str | None:
+    if url is None or url == "":
+        return None
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError(f"{name} must be an https URL with a hostname")
+    return url
 
 
 @dataclass(frozen=True, slots=True)
 class NotificationConfig:
     slack_webhook_url: str | None = None
     linear_webhook_url: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "slack_webhook_url",
+            _validated_webhook(self.slack_webhook_url, name="slack_webhook_url"),
+        )
+        object.__setattr__(
+            self,
+            "linear_webhook_url",
+            _validated_webhook(self.linear_webhook_url, name="linear_webhook_url"),
+        )
 
     @classmethod
     def from_env(cls) -> NotificationConfig:

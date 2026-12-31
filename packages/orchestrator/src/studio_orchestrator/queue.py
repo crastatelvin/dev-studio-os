@@ -43,6 +43,15 @@ class DurableQueue:
             select(QueueJob).where(QueueJob.ticket_id == ticket_id)
         )
         if existing is not None:
+            if existing.status in {"done", "failed"}:
+                existing.status = "pending"
+                existing.attempts = 0
+                existing.last_error = None
+                existing.completed_at = None
+                existing.lease_owner = None
+                existing.lease_expires_at = None
+                existing.available_at = available_at or utcnow()
+                await self.session.flush()
             return existing
         job = QueueJob(
             ticket_id=ticket_id,

@@ -26,7 +26,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from sqlalchemy import select
 from studio_core.config import Settings
 from studio_core.enums import AuditEvent, Role, TicketState
-from studio_db.models import EvalCase, HumanDecision, Repository, Ticket
+from studio_db.models import EvalCase, HumanDecision, Repository, Review, Ticket
 from studio_integrity.audit import Ledger
 from studio_orchestrator.tickets import TicketService
 
@@ -250,13 +250,20 @@ async def _handle_pull_request(
         merged_commit = pr.get("merge_commit_sha")
         if not revert and isinstance(merged_commit, str) and merged_commit:
             ticket.merged_commit = merged_commit
+        review = await session.scalar(
+            select(Review)
+            .where(Review.ticket_id == ticket.id)
+            .order_by(Review.created_at.desc())
+            .limit(1)
+        )
+        diff_sha = (review.diff_sha if review is not None else None) or ticket.seal_sha
         session.add(
             HumanDecision(
                 ticket_id=ticket.id,
                 decision="revert" if revert else "merge",
                 actor=actor,
                 note=str(pr.get("title") or "")[:2000],
-                diff_sha=ticket.seal_sha,
+                diff_sha=diff_sha,
                 review_seconds=review_seconds,
                 payload={
                     "pr_url": html_url,
@@ -286,6 +293,24 @@ async def _handle_pull_request(
                 TicketState.REVERTED,
                 actor=Role.HUMAN.value,
                 reason=f"github revert webhook: {html_url}",
+            )
+        elif not revert and ticket.status in {
+            TicketState.HUMAN_REVIEW.value,
+            TicketState.MERGING.value,
+        }:
+            service = TicketService(session)
+            if ticket.status == TicketState.HUMAN_REVIEW.value:
+                await service.transition(
+                    ticket.id,
+                    TicketState.MERGING,
+                    actor=Role.HUMAN.value,
+                    reason=f"github merge webhook: {html_url}",
+                )
+            await service.transition(
+                ticket.id,
+                TicketState.MERGED,
+                actor=Role.SYSTEM.value,
+                reason=f"github merge webhook: {html_url}",
             )
         result["ticket_id"] = ticket.id
         result["review_seconds"] = review_seconds

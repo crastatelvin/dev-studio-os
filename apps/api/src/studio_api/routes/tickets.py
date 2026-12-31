@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, status
-from studio_core.enums import Role, TicketState
+from fastapi import APIRouter, Query, status
+from studio_core.enums import TicketState
 from studio_db.models import Ticket
 from studio_orchestrator.tickets import TicketService
 
-from studio_api.deps import SessionDep, SettingsDep, require_human_token
+from studio_api.deps import HumanDep, SessionDep, SettingsDep
 from studio_api.schemas import (
     LegalMovesOut,
     TicketCreate,
@@ -26,7 +26,9 @@ def _service(session: SessionDep) -> TicketService:
 
 
 @router.post("", response_model=TicketOut, status_code=status.HTTP_201_CREATED)
-async def create_ticket(body: TicketCreate, session: SessionDep, cfg: SettingsDep) -> Ticket:
+async def create_ticket(
+    body: TicketCreate, session: SessionDep, cfg: SettingsDep, _human: HumanDep
+) -> Ticket:
     """Open a ticket.
 
     The lane is derived from the ticket's own declared lane unless the caller set
@@ -87,7 +89,7 @@ async def transition_ticket(
     body: TransitionRequest,
     session: SessionDep,
     cfg: SettingsDep,
-    authorization: Annotated[str | None, Header()] = None,
+    _human: HumanDep,
 ) -> TransitionOut:
     """Move a ticket to another state.
 
@@ -100,8 +102,6 @@ async def transition_ticket(
     edges -- most importantly the merge approval -- would be open to any client that
     typed the right word.
     """
-    if body.actor == Role.HUMAN:
-        require_human_token(cfg, authorization)
     dst = TicketState(body.to)
     result = await TicketService(session).transition(
         ticket_id,
@@ -109,6 +109,10 @@ async def transition_ticket(
         actor=body.actor,
         reason=body.reason,
     )
+    if dst in {TicketState.SPEC_APPROVED, TicketState.SPEC_DRAFTING, TicketState.BUILDING}:
+        from studio_orchestrator.queue import DurableQueue
+
+        await DurableQueue(session).enqueue(ticket_id)
     return TransitionOut(
         id=result.ticket.id,
         status=result.ticket.status,

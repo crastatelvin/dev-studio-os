@@ -9,6 +9,7 @@ judgement belongs to the state machine and the human gate.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import tempfile
 import time
@@ -99,7 +100,8 @@ class DockerRunner:
     extra_mounts: tuple[tuple[Path, str], ...] = ()
     container_workdir: str = "/work"
 
-    def _argv(self, command: str) -> list[str]:
+    def _argv(self, command: str, *, worktree: Path | None = None) -> list[str]:
+        mount = (worktree or self.worktree).resolve()
         argv = ["docker", "run"]
         if self.config.driver == "runsc":
             # Tier 1: Docker delegates syscall handling to gVisor's runsc runtime.
@@ -127,7 +129,7 @@ class DockerRunner:
                 "/tmp:rw,nosuid,nodev,size=512m",  # noqa: S108
                 # The worktree is the only writable host path.
                 "-v",
-                f"{self.worktree.resolve()}:{self.container_workdir}:rw",
+                f"{mount}:{self.container_workdir}:rw",
                 "-w",
                 self.container_workdir,
                 "-e",
@@ -136,6 +138,15 @@ class DockerRunner:
                 "PYTHONDONTWRITEBYTECODE=1",
             ]
         )
+        for sealed_dir in ("tests/acceptance", "tests/golden"):
+            sealed = mount / sealed_dir
+            if sealed.is_dir():
+                argv.extend(
+                    [
+                        "-v",
+                        f"{sealed}:{self.container_workdir}/{sealed_dir}:ro",
+                    ]
+                )
         for host, container in self.extra_mounts:
             argv.extend(["-v", f"{host.resolve()}:{container}:ro"])
         if self.config.seccomp_profile:
@@ -154,7 +165,7 @@ class DockerRunner:
         return argv
 
     async def execute(self, command: str, cwd: Path, *, timeout_s: float) -> tuple[int, str, bool]:
-        argv = self._argv(command)
+        argv = self._argv(command, worktree=cwd)
         proc = await asyncio.create_subprocess_exec(
             *argv,
             stdout=asyncio.subprocess.PIPE,
@@ -195,7 +206,8 @@ class FirecrackerRunner:
                 "kernel_image_path": str(Path(kernel).resolve()),
                 "boot_args": (
                     "console=ttyS0 reboot=k panic=1 pci=off init=/usr/bin/studio-exec "
-                    f"studio.command={command}"
+                    "studio.command_encoding=b64 "
+                    f"studio.command_b64={base64.b64encode(command.encode()).decode()}"
                 ),
             },
             "drives": [
@@ -204,7 +216,13 @@ class FirecrackerRunner:
                     "path_on_host": str(Path(rootfs).resolve()),
                     "is_root_device": True,
                     "is_read_only": False,
-                }
+                },
+                {
+                    "drive_id": "worktree",
+                    "path_on_host": str(self.worktree.resolve()),
+                    "is_root_device": False,
+                    "is_read_only": False,
+                },
             ],
             "machine-config": {
                 "vcpu_count": max(1, int(self.config.cpus)),

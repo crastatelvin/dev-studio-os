@@ -29,6 +29,21 @@ from studio_core.enums import CheckStatus, EscalationKind, Lane, RiskTier
 
 # DS-02: the only paths a QA employee may write, and the paths nobody else may touch.
 SEALED_PREFIXES: Final[tuple[str, ...]] = ("tests/acceptance/", "tests/golden/")
+# Policy/config paths that must never be writable by an employee, matching the shipped
+# sealed_globs and the patcher defaults.
+SEALED_POLICY_PREFIXES: Final[tuple[str, ...]] = (
+    "tests/sealed/",
+    "tests/tamper_redteam/",
+    ".github/",
+    "sandboxes/",
+    ".git/",
+)
+SEALED_POLICY_FILES: Final[tuple[str, ...]] = (
+    "AGENTS.md",
+    "pyproject.toml",
+    "studio.config.yaml",
+    "CODEOWNERS",
+)
 
 
 class Strict(BaseModel):
@@ -58,8 +73,19 @@ def is_sealed(path: str) -> bool:
     )
 
 
+def is_protected(path: str) -> bool:
+    """True for sealed tests and protected policy/config paths."""
+    normal = path.replace("\\", "/")
+    return (
+        is_sealed(normal)
+        or any(normal.startswith(prefix) for prefix in SEALED_POLICY_PREFIXES)
+        or normal in SEALED_POLICY_FILES
+        or normal.endswith("/AGENTS.md")
+    )
+
+
 def _reject_sealed(path: str) -> str:
-    if is_sealed(path):
+    if is_protected(path):
         raise ValueError(f"sealed path is not writable by this employee (DS-02): {path!r}")
     return path
 

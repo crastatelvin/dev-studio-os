@@ -1750,6 +1750,24 @@
       "post": {
         "description": "Register a repository.\n\n``local_path`` is stored as given and validated when a worktree is created\nagainst it; the API does not touch the filesystem from a request handler.",
         "operationId": "create_repository_api_v1_repositories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1970,6 +1988,24 @@
       "post": {
         "description": "Open a ticket.\n\nThe lane is derived from the ticket's own declared lane unless the caller set\none explicitly; appetite defaults come from config so no ticket can be created\nwithout bounded cost, attempts, diff size, and wall-clock time (DS-07).",
         "operationId": "create_ticket_api_v1_tickets_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2126,6 +2162,22 @@
             "schema": {
               "title": "Role",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -2827,6 +2879,24 @@
       "post": {
         "description": "Register a repository.\n\n``local_path`` is stored as given and validated when a worktree is created\nagainst it; the API does not touch the filesystem from a request handler.",
         "operationId": "create_repository_repositories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3047,6 +3117,24 @@
       "post": {
         "description": "Open a ticket.\n\nThe lane is derived from the ticket's own declared lane unless the caller set\none explicitly; appetite defaults come from config so no ticket can be created\nwithout bounded cost, attempts, diff size, and wall-clock time (DS-07).",
         "operationId": "create_ticket_tickets_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3203,6 +3291,22 @@
             "schema": {
               "title": "Role",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],

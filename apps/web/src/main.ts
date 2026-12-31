@@ -16,7 +16,9 @@ const store = new LiveStore();
 
 function wsUrl(): string {
   const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${window.location.host}/ws`;
+  const token = window.localStorage.getItem("studio.humanToken") ?? "";
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return `${scheme}//${window.location.host}/ws${query}`;
 }
 
 function render(root: HTMLElement, route: Route): void {

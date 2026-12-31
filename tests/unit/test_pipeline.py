@@ -90,6 +90,14 @@ def scribe_json() -> str:
         {"name": s.name, "status": "pass", "exit_code": 0, "log_sha": LOG_SHA}
         for s in default_python_specs()
     ]
+    checks.append(
+        {
+            "name": "tamper-scan",
+            "status": "pass",
+            "exit_code": 0,
+            "log_sha": blob_sha256(b"tamper scan clean"),
+        }
+    )
     return json.dumps(
         {
             "title": "Fix add() to sum its arguments",
@@ -142,6 +150,9 @@ class StageRunner:
 
     async def execute(self, command: str, cwd: Path, *, timeout_s: float) -> tuple[int, str, bool]:
         if " -v " in command and "pytest" in command:
+            app = cwd / "src" / "app.py"
+            if app.exists() and "a + b" in app.read_text():
+                return 0, "tests/acceptance/test_app.py::test_add PASSED [100%]\n", False
             return 1, "tests/acceptance/test_app.py::test_add FAILED [100%]\n", False
         return 0, "ok", False
 

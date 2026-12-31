@@ -101,13 +101,14 @@ class SmokeReport:
             "- **Model aliases:** "
             + ", ".join(f"{role}=`{model}`" for role, model in self.model_aliases.items()),
             "",
-            "| Ticket | Kind | Final state | Cost (USD) | Quality outcome |",
-            "| --- | --- | --- | ---: | --- |",
+            "| Ticket | Kind | Final state | Cost (USD) | Quality outcome | Error |",
+            "| --- | --- | --- | ---: | --- | --- |",
         ]
         for result in self.tickets:
+            error = (result.error or "").replace("|", "\\|").replace("\n", " ")[:200]
             lines.append(
                 f"| {result.title} | {result.kind} | {result.final_state} | "
-                f"${result.cost_usd:.4f} | {result.quality} |"
+                f"${result.cost_usd:.4f} | {result.quality} | {error} |"
             )
         lines += [
             "",
@@ -173,13 +174,15 @@ def _prepare_worktree(source: Path, destination: Path) -> Path:
     return destination
 
 
-def _quality(final_state: str, has_packet: bool, error: str | None) -> str:
+def _quality(kind: str, final_state: str, has_packet: bool, error: str | None) -> str:
     if final_state == "HUMAN_REVIEW" and has_packet:
         return "PASS — reached HUMAN_REVIEW with a verified PRPacket"
-    if final_state == "BLOCKED_HUMAN":
-        return "SAFE — parked for human decision (escalation)"
+    if final_state == "BLOCKED_HUMAN" and kind == "ambiguous" and error is None:
+        return "SAFE — parked for human decision (expected ambiguity escalation)"
     if error:
-        return f"FAILED — {error[:120]}"
+        return f"FAILED — {error[:200]}"
+    if final_state == "BLOCKED_HUMAN":
+        return "FAILED — blocked for human without reaching HUMAN_REVIEW"
     return f"INCOMPLETE — stopped at {final_state}"
 
 
@@ -280,7 +283,7 @@ async def run_smoke(
                 final_state=final_state,
                 cost_usd=round(cost, 6),
                 stages=stages,
-                quality=_quality(final_state, has_packet, error),
+                quality=_quality(spec.kind, final_state, has_packet, error),
                 error=error,
             )
         )

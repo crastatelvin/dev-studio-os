@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from studio_db.models import Repository
 
-from studio_api.deps import SessionDep
+from studio_api.deps import HumanDep, SessionDep
 
 router = APIRouter(prefix="/repositories", tags=["repositories"])
 
@@ -34,7 +34,9 @@ class RepositoryOut(BaseModel):
 
 
 @router.post("", response_model=RepositoryOut, status_code=status.HTTP_201_CREATED)
-async def create_repository(body: RepositoryCreate, session: SessionDep) -> Repository:
+async def create_repository(
+    body: RepositoryCreate, session: SessionDep, _human: HumanDep
+) -> Repository:
     """Register a repository.
 
     ``local_path`` is stored as given and validated when a worktree is created

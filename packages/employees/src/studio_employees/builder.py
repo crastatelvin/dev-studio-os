@@ -251,12 +251,24 @@ class Builder:
         attempts: list[BuilderAttempt] = []
         max_attempts = int(ticket.max_attempts)
 
-        for index in range(max_attempts):
+        while True:
+            if int(ticket.attempt_count) >= max_attempts:
+                await self._park(
+                    ticket,
+                    reason=(
+                        f"sealed tests still failing after {max_attempts} attempts "
+                        "(attempt budget exhausted)"
+                    ),
+                )
+                raise BuilderError("STUCK", detail=f"no passing diff after {max_attempts} attempts")
+            ticket.attempt_count = int(ticket.attempt_count) + 1
+            await self.session.flush()
+            attempt_index = int(ticket.attempt_count)
             attempt_no = await self._next_attempt(ticket.id)
             system = render_prompt(
                 spec,
                 sealed_tests=sealed,
-                attempt=index + 1,
+                attempt=attempt_index,
                 max_attempts=max_attempts,
                 failure_context=failure_context,
             )
@@ -370,10 +382,15 @@ class Builder:
 
             try:
                 patches = to_patcher_patches(answer)
+                from studio_workspace.patcher import SEALED_DEFAULTS
+
                 applied = apply_patch(
                     self.worktree,
                     patches,
                     allowed_paths=list(spec.allowed_paths),
+                    sealed_globs=tuple(
+                        sorted(set(SEALED_DEFAULTS) | set(self.settings.sealed_globs))
+                    ),
                     max_diff_lines=int(ticket.max_diff_lines),
                 )
             except (PatchRejected, ConflictError, BuilderError) as exc:
@@ -436,7 +453,7 @@ class Builder:
                     ticket.id,
                     TicketState.CHECKING,
                     actor=Role.BUILDER.value,
-                    reason=f"attempt {index + 1}/{max_attempts} made the sealed tests pass",
+                    reason=f"attempt {attempt_index}/{max_attempts} made the sealed tests pass",
                 )
                 return BuilderResult(
                     ticket_id=ticket.id,
@@ -446,7 +463,7 @@ class Builder:
                     completion=completion,
                 )
 
-            exhausted = index + 1 >= max_attempts
+            exhausted = attempt_index >= max_attempts
             row = await self._record_attempt(
                 ticket,
                 attempt_no,
@@ -473,6 +490,8 @@ class Builder:
                 "The sealed tests failed after your last patch (exit "
                 f"{exit_code}):\n```text\n{_tail(output)}\n```"
             )
+            if exhausted:
+                break
 
         await self._park(
             ticket,

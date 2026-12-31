@@ -44,7 +44,17 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.worker.dockerSocket.enabled }}
+            - name: docker-socket
+              mountPath: /var/run/docker.sock
+            {{- end }}
       volumes:
+        {{- if .Values.worker.dockerSocket.enabled }}
+        - name: docker-socket
+          hostPath:
+            path: {{ .Values.worker.dockerSocket.path }}
+            type: Socket
+        {{- end }}
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:

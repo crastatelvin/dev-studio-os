@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.errors import BudgetExceededError
-from studio_db.models import CostLedger, Ticket
+from studio_db.models import CostLedger, Repository, Ticket
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +81,11 @@ async def require_headroom(
             limit_usd=state.limit_usd,
             estimated_usd=estimated_usd,
         )
+    repo = await session.get(Repository, ticket.repo_id)
+    if repo is not None:
+        from studio_orchestrator.repo_budget import require_repo_headroom
+
+        await require_repo_headroom(session, repo, estimated_usd=estimated_usd)
     return state
 
 

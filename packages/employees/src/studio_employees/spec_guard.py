@@ -159,6 +159,11 @@ class SpecGuard:
         and whether that lane's configured autonomy permits an autonomous Builder.
         """
         for path in spec.allowed_paths:
+            if self.settings.is_sealed(path):
+                raise SpecRefused(
+                    "SEALED_PATH",
+                    detail=f"{path} matches a sealed path in studio.config.yaml",
+                )
             lane = resolve_lane(path, self.settings)
             autonomy = self.settings.lanes[lane.value].autonomy
             if autonomy in self.blocked_autonomy:

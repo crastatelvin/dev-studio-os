@@ -29,7 +29,7 @@ from studio_core.enums import Role, StageOutcome, TicketState
 from studio_core.errors import ProviderError, StudioError
 from studio_core.hashing import blob_sha256, canonical_json, error_hash
 from studio_db.blobstore import BlobStore
-from studio_db.models import StageRun, Ticket
+from studio_db.models import Review, StageRun, Ticket
 from studio_orchestrator.budget import record_call, require_headroom
 from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import BudgetExceededByCall, Completion, Provider
@@ -165,6 +165,7 @@ class Reviewer:
         diff: str,
         gate_summary: str = "",
         tamper_summary: str = "",
+        defer_approval: bool = False,
     ) -> ReviewResult:
         """Review ``diff`` against ``spec`` and record the verdict on the ticket."""
         ticket = await self.tickets.get(ticket_id)
@@ -253,9 +254,15 @@ class Reviewer:
             attempt=attempt,
             input_digest=digest,
             state_from=TicketState.REVIEWING.value,
-            state_to=TicketState.HUMAN_REVIEW.value
-            if verdict.verdict is Verdict.APPROVE
-            else TicketState.BUILDING.value,
+            state_to=(
+                None
+                if defer_approval and verdict.verdict is Verdict.APPROVE
+                else (
+                    TicketState.HUMAN_REVIEW.value
+                    if verdict.verdict is Verdict.APPROVE
+                    else TicketState.BUILDING.value
+                )
+            ),
             outcome=StageOutcome.OK.value,
             model_id=completion.model_id,
             model_family=self.settings.models.family("reviewer"),
@@ -275,6 +282,23 @@ class Reviewer:
         self.session.add(row)
         await self.session.flush()
 
+        self.session.add(
+            Review(
+                ticket_id=ticket.id,
+                stage_run_id=row.id,
+                verdict="approve" if verdict.verdict is Verdict.APPROVE else "needs_work",
+                rubric={},
+                findings=[f.model_dump(mode="json") for f in verdict.findings],
+                reviewer_model=row.model_id,
+                reviewer_family=row.model_family,
+                builder_model=self.settings.models.builder.model_id,
+                builder_family=self.settings.models.family("builder"),
+                diff_sha=diff_sha,
+                summary=verdict.summary,
+            )
+        )
+        await self.session.flush()
+
         await record_call(
             self.session,
             ticket=ticket,
@@ -291,7 +315,9 @@ class Reviewer:
         dst = (
             TicketState.HUMAN_REVIEW if verdict.verdict is Verdict.APPROVE else TicketState.BUILDING
         )
-        if TicketState(ticket.status) is TicketState.REVIEWING:
+        if TicketState(ticket.status) is TicketState.REVIEWING and not (
+            defer_approval and verdict.verdict is Verdict.APPROVE
+        ):
             await self.tickets.transition(
                 ticket.id,
                 dst,

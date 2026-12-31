@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.hashing import GENESIS, chain_row_hash, hmac_sign, hmac_verify
@@ -75,12 +75,15 @@ class Ledger:
         """
         max_retries = 10
         for attempt in range(max_retries):
+            savepoint = f"studio_audit_{attempt}"
+            with self.session.no_autoflush:
+                await self.session.execute(text(f"SAVEPOINT {savepoint}"))
             try:
                 with self.session.no_autoflush:
                     head = await self.head()
                 body = dict(payload or {})
                 moment = ts or utcnow()
-                # The timestamp is hashed from its canonical string form stored *in the payload*.
+                # The timestamp is hashed in canonical string form stored *in the payload*.
                 # A database column would lose the timezone and microseconds on some drivers,
                 # making an untampered chain fail verification after a round trip.
                 stamp = moment.astimezone(dt.UTC).isoformat(timespec="microseconds")
@@ -105,9 +108,12 @@ class Ledger:
                 )
                 self.session.add(row)
                 await self.session.flush()
+                with self.session.no_autoflush:
+                    await self.session.execute(text(f"RELEASE SAVEPOINT {savepoint}"))
                 return row
             except IntegrityError:
-                await self.session.rollback()
+                with self.session.no_autoflush:
+                    await self.session.execute(text(f"ROLLBACK TO SAVEPOINT {savepoint}"))
                 if attempt == max_retries - 1:
                     raise
                 await asyncio.sleep(0.001 * (attempt + 1))
