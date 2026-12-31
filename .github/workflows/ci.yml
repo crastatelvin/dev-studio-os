@@ -65,8 +65,8 @@ jobs:
       - name: Fixture repo is red on the sealed tests (D-0.8 precondition)
         run: |
           cd tests/fixtures/sample_repo
-          ../../../../.venv/bin/python -m pytest tests/unit -q
-          if ../../../../.venv/bin/python -m pytest tests/acceptance -q; then
+          ../../../.venv/bin/python -m pytest tests/unit -q
+          if ../../../.venv/bin/python -m pytest tests/acceptance -q; then
             echo "FAIL: sealed acceptance tests pass on the buggy base commit — fixture bug is missing"
             exit 1
           else
