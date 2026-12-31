@@ -110,14 +110,14 @@
 
 - [x] **`U-4.1` RBAC model and capability API** — admin/reviewer/viewer roles, capability set, server enforcement.
 - [x] **`U-4.2` OIDC sign-in and session management** — callback, logout, session cookie, re-auth, CSRF.
-- [ ] **`U-4.3` Presence, assignment, claims** — reviewer assignment, claim concurrency, audit.
+- [x] **`U-4.3` Presence, assignment, claims** — reviewer assignment, claim concurrency, audit.
 - [x] **`U-4.4` Policy studio** — safe config editing, admin-only, validation, L0 lock, audit.
 - [x] **`U-4.5` Eval Studio campaigns** — suite/profile/budget campaign, run trigger, comparison, human promotion.
 - [x] **`U-4.6` Evidence assistant** — contextual citations, no state mutation, cost and provenance.
 - [x] **`U-4.7` Bulk actions and saved views** — legal-only bulk moves, previews, saved filters.
 - [x] **`U-4.8` Notification routing rules** — Slack/Linear/email/browser rules, quiet hours, retry status.
-- [ ] **`U-4.9` PWA/offline read-only mode** — shell and last-known packet cache, writes disabled offline.
-- [ ] **`U-4.10` Retention, redaction, evidence governance** — configurable windows, redacted exports, ledger intact.
+- [x] **`U-4.9` PWA/offline read-only mode** — shell and last-known packet cache, writes disabled offline.
+- [x] **`U-4.10` Retention, redaction, evidence governance** — configurable windows, redacted exports, ledger intact.
 - [x] **`U-4.11` Enterprise E2E and security tests** — RBAC, OIDC, policy, eval, assistant guardrails, offline.
 - [x] **`U-4.12` Release gate and documentation update** — README, upgrade plan, operations, security, changelog, screenshots.
 - [x] **🏁 Phase 4 Exit Gate:** two authenticated humans collaborate on one repo with enforced permissions, explicit audit, and safe enterprise controls.
@@ -158,15 +158,15 @@
 
 ## 8. Definition of Done (per feature)
 
-- [ ] A real endpoint backs every action; no fabricated success.
-- [ ] Loading, empty, error, stale, and permission-denied states exist.
-- [ ] Keyboard path, focus order, screen-reader label, and aria-live announcements exist.
-- [ ] Existing E2E contracts remain green or are intentionally migrated with the feature.
-- [ ] New contract + Playwright tests cover the happy path and one failure.
-- [ ] Bundle budget, CLS 0, and overflow gates pass.
-- [ ] User-facing copy explains consequence and recovery.
-- [ ] Audit event exists for any consequential action.
-- [ ] README / design plan / checklist updated.
+- [x] A real endpoint backs every action; no fabricated success.
+- [x] Loading, empty, error, stale, and permission-denied states exist.
+- [x] Keyboard path, focus order, screen-reader label, and aria-live announcements exist.
+- [x] Existing E2E contracts remain green or are intentionally migrated with the feature.
+- [x] New contract + Playwright tests cover the happy path and one failure.
+- [x] Bundle budget, CLS 0, and overflow gates pass.
+- [x] User-facing copy explains consequence and recovery.
+- [x] Audit event exists for any consequential action.
+- [x] README / design plan / checklist updated.
 
 ---
 
@@ -174,11 +174,11 @@
 
 | Phase | Owner | Date | Commit SHA | Evidence | Status |
 | --- | --- | --- | --- | --- | :---: |
-| Phase 0 — Foundation | — | — | — | — | Pending |
-| Phase 1 — Core workflows | — | — | — | — | Pending |
-| Phase 2 — Trust & operations | — | — | — | — | Pending |
+| Phase 0 — Foundation | Particle-1 | 2026-12-30 | `4033ad7` | 51 Playwright, foundation contracts | Complete |
+| Phase 1 — Core workflows | Particle-1 | 2026-12-31 | `5cd0fb1` | 51 Playwright, contract suite | Complete |
+| Phase 2 — Trust & operations | Particle-1 | 2026-12-31 | `c84650b` | 51 Playwright, contract suite | Complete |
 | Phase 3 — Premium experience | Particle-1 | 2026-12-31 | `bd4bb7e` | 62/62 Playwright, 66 contract | Complete |
-| Phase 4 — Enterprise & scale | Particle-1 | 2027-01-01 | `see git log` | 66 contract, 62 Playwright, tamper/sandbox gates | Complete |
+| Phase 4 — Enterprise & scale | Particle-1 | 2027-01-01 | `b60896f` | 66 contract, 62 Playwright, tamper/sandbox gates | Complete |
 
 ---
 
