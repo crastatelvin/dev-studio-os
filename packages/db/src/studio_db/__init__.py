@@ -20,8 +20,16 @@ from studio_db.models import (
     Review,
     SpecClaim,
     StageRun,
+    SymbolEmbedding,
     Ticket,
     VisualDiff,
+)
+from studio_db.semantic import (
+    SymbolMatch,
+    count_symbols,
+    embed_text,
+    replace_symbols,
+    search_symbols,
 )
 from studio_db.session import Database, sqlite_memory
 
@@ -47,12 +55,18 @@ __all__ = [
     "SpecClaim",
     "StageRun",
     "StatusGuardError",
+    "SymbolEmbedding",
+    "SymbolMatch",
     "Ticket",
     "VisualDiff",
     "acquire_path_locks",
+    "count_symbols",
+    "embed_text",
     "install_status_guard",
     "is_installed",
     "release_path_locks",
+    "replace_symbols",
+    "search_symbols",
     "sqlite_memory",
     "utcnow",
 ]

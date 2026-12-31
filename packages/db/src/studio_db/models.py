@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -571,3 +572,39 @@ class Blob(Base, TimestampMixin):
     ref_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Blobs holding attacker-controlled text are flagged so the UI never renders them.
     untrusted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+#: Symbol embeddings are deliberately small: the AST map produces a few thousand
+#: symbols, and a 64-dim hashed vector is enough to rank lexical neighbours without
+#: making the fixture test suite depend on an embedding API.
+EMBEDDING_DIM = 64
+
+
+class SymbolEmbedding(Base, TimestampMixin):
+    """Vector index over the Tree-sitter symbol map (D-5.1).
+
+    Postgres stores this as ``vector(64)`` and searches with the ``<=>`` cosine
+    operator. SQLite stores the same list as JSON and the Python fallback computes the
+    same similarity, so local development keeps parity with the scalable database.
+    """
+
+    __tablename__ = "symbol_embeddings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    repo_id: Mapped[str] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
+    )
+    symbol_key: Mapped[str] = mapped_column(String(600), nullable=False)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    file: Mapped[str] = mapped_column(Text, nullable=False)
+    line: Mapped[int] = mapped_column(Integer, nullable=False)
+    signature: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    embedding: Mapped[list[float]] = mapped_column(
+        Vector(EMBEDDING_DIM).with_variant(JSON(), "sqlite"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("repo_id", "symbol_key", name="uq_symbol_embedding_identity"),
+        Index("ix_symbol_embeddings_repo", "repo_id"),
+    )
