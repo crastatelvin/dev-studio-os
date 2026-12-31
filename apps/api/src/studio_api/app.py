@@ -30,9 +30,11 @@ from studio_api.routes.evals import router as evals_router
 from studio_api.routes.health import router as health_router
 from studio_api.routes.me import router as me_router
 from studio_api.routes.metrics import router as metrics_router
+from studio_api.routes.notifications import router as notifications_router
 from studio_api.routes.prometheus import router as prometheus_router
 from studio_api.routes.repositories import router as repositories_router
 from studio_api.routes.stages import router as stages_router
+from studio_api.routes.status import router as status_router
 from studio_api.routes.studio import router as studio_router
 from studio_api.routes.team import router as team_router
 from studio_api.routes.tickets import router as tickets_router
@@ -142,6 +144,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(escalations_router)
     app.include_router(team_router)
     app.include_router(metrics_router)
+    app.include_router(notifications_router)
+    app.include_router(status_router)
     app.include_router(evals_router)
     app.include_router(trust_router)
     app.include_router(visual_router)
@@ -161,6 +165,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         escalations_router,
         team_router,
         metrics_router,
+        notifications_router,
+        status_router,
         evals_router,
         trust_router,
         visual_router,

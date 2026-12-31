@@ -474,6 +474,140 @@ test.describe("premium foundation", () => {
     await expect(page.locator(".card")).toHaveCount(0);
   });
 
+  test("metrics window, health strip, and audit explorer filters", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/metrics");
+    await expect(page.locator(".chain")).toHaveText("Audit chain verified");
+    await expect(page.locator(".chain")).toHaveAttribute("data-anchored", "true");
+    await expect(page.locator("main")).toContainText("Tickets: 3");
+    await expect(page.locator(".health-strip")).toContainText("Worker active");
+    await expect(page.locator(".health-strip")).toContainText("Providers configured");
+    await expect(page.locator(".audit-explorer-row")).toHaveCount(3);
+
+    await page.getByRole("button", { name: "24h" }).click();
+    await expect(page.locator("main")).toContainText("Tickets: 2");
+    await expect(page.locator("main")).toContainText("24h window");
+
+    await page.getByLabel("Ticket id").fill("ticket-1");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator(".audit-explorer-row")).toHaveCount(2);
+    await page.locator(".audit-explorer-row").first().getByRole("button", { name: /Expand row/ }).click();
+    const detail = page.locator(".audit-explorer-detail");
+    await expect(detail).toContainText("ready for review");
+    await expect(detail.locator("a").first()).toHaveAttribute("href", "/t/ticket-1?tab=audit");
+  });
+
+  test("eval run selector, profile comparison, and regression cases", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/team");
+    await expect(page.locator(".eval-profile")).toHaveCount(2);
+    await expect(page.locator(".eval-compare")).toContainText("Pass@1 delta");
+    await expect(page.locator(".eval-regressions")).toContainText("Regression cases");
+    const selector = page.locator(".eval-run-bar select");
+    await expect(selector.locator("option")).toHaveCount(3);
+    await selector.selectOption("run-1");
+    await expect(page.locator(".eval-profile")).toHaveCount(1);
+    await expect(page.locator(".eval-profile")).toContainText("mock-strong@v1");
+    await page.locator(".eval-profile").first().click();
+    await expect(page.locator(".eval-detail")).toContainText("4 / 4 passed");
+  });
+
+  test("notification centre groups signals and deep-links to the inbox", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: /Notifications, 3 unread/ }).click();
+    const panel = page.getByRole("dialog", { name: "Notifications" });
+    await expect(panel).toContainText("Needs you");
+    await expect(panel).toContainText("Studio activity");
+    await expect(panel).toContainText("System");
+    await panel.getByRole("button", { name: "Mark all read" }).click();
+    await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
+    await panel.getByRole("button", { name: /Blockers question needs an answer/ }).click();
+    await expect(page).toHaveURL(/\/inbox\?id=esc-1/);
+    await expect(page.locator(".escalation[data-selected='true']")).toContainText(
+      "Should pagination accept a page size of zero?",
+    );
+  });
+
+  test("command palette navigates, searches tickets, and runs safe actions", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: /Jump to anything/ }).click();
+    const palette = page.getByRole("dialog", { name: "Quick jump" });
+    await expect(palette).toContainText("Navigate");
+    await expect(palette).toContainText("Act");
+    await expect(palette).toContainText("Repositories");
+    await palette.getByText("Open shortcuts").click();
+    const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(shortcuts).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(shortcuts).toBeHidden();
+
+    await page.getByRole("button", { name: /Jump to anything/ }).click();
+    const input = page.getByPlaceholder("Jump to a ticket…");
+    await input.fill("Pagination");
+    await expect(palette).toContainText("Add pagination helper");
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/t\/ticket-1/);
+
+    await page.getByRole("button", { name: /Jump to anything/ }).click();
+    await palette.getByText("Trust & Telemetry").click();
+    await expect(page).toHaveURL(/\/metrics/);
+    await expect(page.locator(".chain")).toBeVisible();
+  });
+
+  test("shortcut sheet groups keys and ignores inputs", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/");
+    await page.keyboard.press("?");
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(sheet).toContainText("Global");
+    await expect(sheet).toContainText("Board");
+    await expect(sheet).toContainText("Cockpit");
+    await expect(sheet).toContainText("Inbox");
+    await expect(sheet).toContainText("Palette");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    await page.goto("/metrics");
+    await page.getByLabel("Ticket id").focus();
+    await page.keyboard.press("?");
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("new Phase 2 panels and empty states have no critical axe violations", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: /Notifications, 3 unread/ }).click();
+    await expect(page.getByRole("dialog", { name: "Notifications" })).toBeVisible();
+    const panelResults = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      panelResults.violations
+        .filter((v) => v.impact === "critical" || v.impact === "serious")
+        .map((v) => ({ id: v.id, impact: v.impact })),
+    ).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await page.goto("/metrics");
+    await expect(page.locator(".chain")).toBeVisible();
+    await page.getByLabel("Ticket id").fill("missing-ticket");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator(".audit-explorer-panel")).toContainText("No audit rows match");
+    const explorerResults = await new AxeBuilder({ page })
+      .include("#audit-explorer")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      explorerResults.violations
+        .filter((v) => v.impact === "critical" || v.impact === "serious")
+        .map((v) => ({ id: v.id, impact: v.impact })),
+    ).toEqual([]);
+  });
+
   test("core workflow: sign in, repo, new ticket, decision, and audit", async ({ page }) => {
     await withToken(page);
     await mockStudio(page);

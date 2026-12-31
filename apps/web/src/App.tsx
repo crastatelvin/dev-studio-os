@@ -17,6 +17,7 @@ import { AuthDialog } from "./components/AuthDialog";
 import { HaltDialog } from "./components/HaltDialog";
 import { HoldToHalt } from "./components/HoldToHalt";
 import { NewTicketDialog } from "./components/NewTicketDialog";
+import { NotificationCentre } from "./components/NotificationCentre";
 import { ShortcutSheet } from "./components/ShortcutSheet";
 import { WorkspaceMenu } from "./components/WorkspaceMenu";
 import { StaleBanner } from "./components/States";
@@ -122,6 +123,15 @@ export function App() {
       })
       .catch(() => setApiState("offline"));
   }, []);
+
+  const refreshAll = useCallback(() => {
+    refreshHealth();
+    refreshRepos();
+    refreshStudio();
+    refreshInbox();
+    setBoardRefresh((value) => value + 1);
+    toast.success("Studio data refreshed.");
+  }, [refreshHealth, refreshRepos, refreshStudio, refreshInbox]);
 
   useEffect(() => {
     let active = true;
@@ -313,6 +323,12 @@ export function App() {
     setPreference("lastRepoId", repoId);
   }, [setPreference]);
 
+  const openHref = useCallback((href: string) => {
+    const url = new URL(href, window.location.origin);
+    window.history.pushState({}, "", url.pathname + url.search);
+    setRoute(parseRoute(url.pathname));
+  }, []);
+
   const openBoard = useCallback((repoId: string, query?: string) => {
     setPreference("lastRepoId", repoId);
     const search = query ? "?q=" + encodeURIComponent(query) : "";
@@ -478,6 +494,11 @@ export function App() {
             </div>
           </div>
           <div className="topbar-right">
+            <NotificationCentre
+              authenticated={me.authenticated}
+              onOpen={openHref}
+              onRequireAuth={() => setAuthOpen(true)}
+            />
             <button type="button" className="cmd-trigger" onClick={() => setQuickJumpOpen(true)}>
               <MagnifyingGlass size={16} />
               <span>Jump to anything</span>
@@ -607,6 +628,26 @@ export function App() {
           onNavigate={(target) => {
             setQuickJumpOpen(false);
             navigate({ name: "cockpit", ticketId: target.id });
+          }}
+          onNavigatePath={(path) => {
+            setQuickJumpOpen(false);
+            navigate(parseRoute(path));
+          }}
+          repos={repos}
+          onSelectRepo={(repoId) => {
+            selectRepo(repoId);
+            setQuickJumpOpen(false);
+            navigate({ name: "board" });
+          }}
+          onAction={(action) => {
+            setQuickJumpOpen(false);
+            if (action === "new-ticket") requestNewTicket();
+            if (action === "refresh") refreshAll();
+            if (action === "toggle-density") {
+              setPreference("density", preferences.density === "compact" ? "comfortable" : "compact");
+            }
+            if (action === "shortcuts") setShortcutsOpen(true);
+            if (action === "halt") requestHalt();
           }}
         />
       )}

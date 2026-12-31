@@ -603,7 +603,9 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
   const [conflict, setConflict] = useState<string | null>(null);
   const [lastAuditSeq, setLastAuditSeq] = useState<number | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
-  const [view, setView] = useState<"review" | "audit">("review");
+  const [view, setView] = useState<"review" | "audit">(() =>
+    new URLSearchParams(window.location.search).get("tab") === "audit" ? "audit" : "review",
+  );
 
   useEffect(() => {
     let active = true;

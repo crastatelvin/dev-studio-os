@@ -74,6 +74,12 @@ export function DecisionDialog({
               rows={3}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
               placeholder={action.requiresReason ? "Explain the decision for the audit record" : "Add context for the ledger (optional)"}
               disabled={busy}
             />

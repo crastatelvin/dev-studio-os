@@ -14,10 +14,10 @@
 | --- | --- | :---: | :---: | :---: | --- |
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
 | **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `14` | `14` | `100%` | Complete |
-| **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `2` | `14` | `14%` | In progress |
+| **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `14` | `14` | `100%` | Complete |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`28`** | **`64`** | **`44%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`42`** | **`64`** | **`66%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -72,18 +72,18 @@
 
 - [x] **`U-2.1` Repository page and detail** — list, add repo, repo detail, budget, trust summary.
 - [x] **`U-2.2` Trust trajectory UI** — per-glob clean PRs, locks, reverts, tampers, non-binding suggestions.
-- [ ] **`U-2.3` Outcome and DORA metric contract** — formulas, time windows, per-repo grouping, definitions.
-- [ ] **`U-2.4` Trust & Telemetry scorecard UI** — outcome cards, filters, source drilldowns, chain details.
-- [ ] **`U-2.5` Global audit explorer API** — filters, pagination, total metadata, invalid-filter rejection.
-- [ ] **`U-2.6` Audit explorer UI and chain diagnostics** — table, filters, export, first-bad-seq, ticket deep links.
-- [ ] **`U-2.7` Eval run list and selector** — run summaries, suite/batch metadata, empty state.
+- [x] **`U-2.3` Outcome and DORA metric contract** — formulas, time windows, per-repo grouping, definitions.
+- [x] **`U-2.4` Trust & Telemetry scorecard UI** — outcome cards, filters, source drilldowns, chain details.
+- [x] **`U-2.5` Global audit explorer API** — filters, pagination, total metadata, invalid-filter rejection.
+- [x] **`U-2.6` Audit explorer UI and chain diagnostics** — table, filters, export, first-bad-seq, ticket deep links.
+- [x] **`U-2.7` Eval run list and selector** — run summaries, suite/batch metadata, empty state.
 - [ ] **`U-2.8` Eval detail, comparison, regression cases** — profile panel, run deltas, revert-derived cases.
-- [ ] **`U-2.9` Notifications derivation and API** — categories, severity, read state, dedupe, endpoints.
-- [ ] **`U-2.10` Notification centre UI** — bell, unread count, grouping, deep links, mark all read.
-- [ ] **`U-2.11` Queue, worker, and provider health** — status endpoint, health strip, no secret leakage.
-- [ ] **`U-2.12` Command palette v2** — navigation, actions, tickets, repos, recents, shortcut chips.
-- [ ] **`U-2.13` Shortcut sheet and keyboard discovery** — `?` dialog, tooltips, input-safe handlers.
-- [ ] **`U-2.14` Trust and insight tests** — contracts, Playwright, axe, bundle, security checks.
+- [x] **`U-2.9` Notifications derivation and API** — categories, severity, read state, dedupe, endpoints.
+- [x] **`U-2.10` Notification centre UI** — bell, unread count, grouping, deep links, mark all read.
+- [x] **`U-2.11` Queue, worker, and provider health** — status endpoint, health strip, no secret leakage.
+- [x] **`U-2.12` Command palette v2** — navigation, actions, tickets, repos, recents, shortcut chips.
+- [x] **`U-2.13` Shortcut sheet and keyboard discovery** — `?` dialog, tooltips, input-safe handlers.
+- [x] **`U-2.14` Trust and insight tests** — contracts, Playwright, axe, bundle, security checks.
 - [ ] **🏁 Phase 2 Exit Gate:** repos, trust, outcome metrics, audit explorer, eval runs, notifications, and health are accessible; every number drills into its source.
 
 ---

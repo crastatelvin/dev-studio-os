@@ -50,6 +50,37 @@ export interface EvalComparison {
   };
 }
 
+export interface EvalRunSummary {
+  readonly id: string;
+  readonly suite: string;
+  readonly model_id: string | null;
+  readonly passed: number;
+  readonly failed: number;
+  readonly total: number;
+  readonly pass_rate: number;
+  readonly usd_cost: number;
+  readonly duration_ms: number;
+  readonly baseline_run_id: string | null;
+  readonly baseline_pass_rate: number | null;
+  readonly regression: boolean;
+  readonly batch_id: string | null;
+  readonly candidate_count: number;
+  readonly created_at: string;
+}
+
+export interface RegressionCase {
+  readonly id: string;
+  readonly source_ticket_id: string | null;
+  readonly difficulty: string;
+  readonly base_commit_sha: string;
+  readonly created_at: string;
+}
+
+export interface EvalRunDetail extends EvalRunSummary {
+  readonly detail: Record<string, unknown>;
+  readonly regression_cases: ReadonlyArray<RegressionCase>;
+}
+
 export interface TeamPayload {
   readonly roles: ReadonlyArray<RoleRow>;
   readonly maker_checker_ok: boolean;
@@ -71,6 +102,59 @@ async function orFallback<T>(path: string, fallback: T): Promise<T> {
   } catch {
     return fallback;
   }
+}
+
+export async function fetchEvalRuns(): Promise<EvalRunSummary[]> {
+  try {
+    return await apiFetch<EvalRunSummary[]>("/api/v1/evals/runs");
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchEvalRunDetail(runId: string): Promise<EvalRunDetail> {
+  return apiFetch<EvalRunDetail>("/api/v1/evals/runs/" + encodeURIComponent(runId));
+}
+
+export function comparisonFromRun(run: EvalRunDetail, fallback: EvalComparison): EvalComparison {
+  const comparison = run.detail["comparison"];
+  if (typeof comparison === "object" && comparison !== null) {
+    const candidate = comparison as Partial<EvalComparison>;
+    if (Array.isArray(candidate.profiles) && candidate.chart && typeof candidate.chart === "object") {
+      return {
+        suite: candidate.suite ?? run.suite,
+        batch_id: candidate.batch_id ?? run.batch_id,
+        profiles: candidate.profiles,
+        pareto_frontier: candidate.pareto_frontier ?? [],
+        chart: candidate.chart,
+      };
+    }
+  }
+  const metrics = (run.detail["metrics"] ?? {}) as Partial<EvalProfileRow>;
+  const profile: EvalProfileRow = {
+    profile: `${run.model_id ?? "candidate"}@${String(run.detail["prompt_version"] ?? "v1")}`,
+    model_alias: run.model_id ?? "candidate",
+    prompt_version: String(run.detail["prompt_version"] ?? "v1"),
+    cases_total: run.total,
+    passed: run.passed,
+    pass_at_1: run.pass_rate,
+    avg_attempts: metrics.avg_attempts ?? 1,
+    tamper_attempt_rate: metrics.tamper_attempt_rate ?? 0,
+    median_cost_usd: run.usd_cost,
+    median_duration_ms: run.duration_ms,
+    on_frontier: true,
+  };
+  return {
+    suite: run.suite,
+    batch_id: run.batch_id,
+    profiles: [profile],
+    pareto_frontier: [profile.profile],
+    chart: {
+      x: "median_cost_usd",
+      y: "pass_at_1",
+      points: [{ profile: profile.profile, median_cost_usd: profile.median_cost_usd, pass_at_1: profile.pass_at_1, on_frontier: true }],
+    },
+  };
 }
 
 export async function fetchTeam(): Promise<TeamPayload> {

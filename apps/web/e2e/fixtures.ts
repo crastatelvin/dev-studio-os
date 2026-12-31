@@ -209,9 +209,193 @@ export const EVALS = {
 
 export const METRICS = {
   tickets_total: 3,
+  tickets_active: 2,
+  tickets_merged: 1,
+  tickets_reverted: 0,
+  tickets_rejected: 0,
+  tickets_blocked: 0,
+  tickets_tampered: 0,
   tickets_by_status: { HUMAN_REVIEW: 1, BUILDING: 1, INTAKE: 1 },
   total_cost_usd: 0.5413,
+  cost_per_merged_ticket_usd: 0.5413,
+  review_minutes_avg: 12.5,
+  review_minutes_median: 12.5,
+  change_failure_rate: 0,
+  rework_rate: 0.3333,
+  pass_at_1: 1,
+  wip_review_pressure: 1,
+  has_data: true,
+  window: "all",
+  repo_id: null,
+  since: null,
+  definitions: {
+    pass_at_1: "Share of MERGED tickets that finished with one attempt or fewer.",
+  },
+  by_repo: [
+    {
+      repo_id: "repo-1",
+      name: "Atlas web",
+      tickets_total: 3,
+      tickets_active: 2,
+      tickets_merged: 1,
+      tickets_reverted: 0,
+      tickets_rejected: 0,
+      tickets_blocked: 0,
+      tickets_tampered: 0,
+      total_cost_usd: 0.5413,
+      cost_per_merged_ticket_usd: 0.5413,
+      review_minutes_avg: 12.5,
+      review_minutes_median: 12.5,
+      change_failure_rate: 0,
+      rework_rate: 0.3333,
+      pass_at_1: 1,
+      wip_review_pressure: 1,
+      has_data: true,
+    },
+  ],
 };
+
+export const METRICS_24H = {
+  ...METRICS,
+  tickets_total: 2,
+  tickets_active: 1,
+  total_cost_usd: 0.3213,
+  cost_per_merged_ticket_usd: 0.3213,
+  window: "24h",
+  tickets_by_status: { HUMAN_REVIEW: 1, BUILDING: 1 },
+};
+
+export const AUDIT_ROWS = [
+  {
+    seq: 31,
+    event: "review.requested",
+    actor: "architect",
+    ticket_id: "ticket-1",
+    row_hash: "b".repeat(64),
+    ts: "2026-12-31T12:01:00Z",
+    payload: { reason: "ready for review", stage: "review" },
+  },
+  {
+    seq: 30,
+    event: "ticket.created",
+    actor: "human",
+    ticket_id: "ticket-2",
+    row_hash: "c".repeat(64),
+    ts: "2026-12-31T12:00:00Z",
+    payload: { title: "Retry backoff" },
+  },
+  {
+    seq: 29,
+    event: "ticket.transitioned",
+    actor: "human",
+    ticket_id: "ticket-1",
+    row_hash: "d".repeat(64),
+    ts: "2026-12-31T11:59:00Z",
+    payload: { from: "BUILDING", to: "HUMAN_REVIEW" },
+  },
+];
+
+export const SYSTEM_STATUS = {
+  checked_at: "2026-12-31T12:05:00Z",
+  status: "ok",
+  api: "reachable",
+  database: true,
+  audit_chain_ok: true,
+  audit_anchored: true,
+  audit_detail: "",
+  audit_first_bad_seq: null,
+  queue: {
+    pending: 1,
+    running: 1,
+    failed: 0,
+    done: 12,
+    oldest_pending_age_seconds: 8,
+    oldest_lease_age_seconds: 0,
+  },
+  worker: {
+    status: "active",
+    active_leases: 1,
+    lease_owners: ["worker-1"],
+    last_lease_expires_at: "2026-12-31T12:06:00Z",
+  },
+  providers: [{ name: "mock", state: "configured", configured: true }],
+};
+
+export const NOTIFICATIONS = [
+  {
+    id: "escalation:esc-1",
+    category: "needs_you",
+    severity: "high",
+    title: "Blockers question needs an answer",
+    body: "Split into two stacked tickets or keep one?",
+    ticket_id: "ticket-1",
+    escalation_id: "esc-1",
+    href: "/inbox?id=esc-1",
+    created_at: "2026-12-31T12:04:00Z",
+    read: false,
+  },
+  {
+    id: "studio:budget",
+    category: "studio_activity",
+    severity: "medium",
+    title: "Budget threshold reached: Add pagination helper",
+    body: "$2.01 of $2.50 used.",
+    ticket_id: "ticket-1",
+    escalation_id: null,
+    href: "/t/ticket-1",
+    created_at: "2026-12-31T12:03:00Z",
+    read: false,
+  },
+  {
+    id: "system:chain",
+    category: "system",
+    severity: "low",
+    title: "Nightly audit anchor completed",
+    body: "Ledger head anchored with SHA-256.",
+    ticket_id: null,
+    escalation_id: null,
+    href: "/metrics",
+    created_at: "2026-12-31T12:02:00Z",
+    read: false,
+  },
+];
+
+export const EVAL_RUNS = [
+  {
+    id: "run-2",
+    suite: "golden",
+    model_id: "mock-fast",
+    passed: 1,
+    failed: 1,
+    total: 2,
+    pass_rate: 0.5,
+    usd_cost: 0.12,
+    duration_ms: 1200,
+    baseline_run_id: null,
+    baseline_pass_rate: null,
+    regression: false,
+    batch_id: "batch-2",
+    candidate_count: 2,
+    created_at: "2026-12-31T12:02:00Z",
+  },
+  {
+    id: "run-1",
+    suite: "golden",
+    model_id: "mock-strong",
+    passed: 2,
+    failed: 0,
+    total: 2,
+    pass_rate: 1,
+    usd_cost: 0.48,
+    duration_ms: 2000,
+    baseline_run_id: null,
+    baseline_pass_rate: null,
+    regression: false,
+    batch_id: "batch-1",
+    candidate_count: 2,
+    created_at: "2026-12-30T12:02:00Z",
+  },
+];
 
 export const REPOSITORIES = [
   {
@@ -324,6 +508,7 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
   let halted = options.halted ?? false;
   let haltReason: string | null = halted ? "Cost review" : null;
   const repoList = options.emptyRepos ? [] : REPOSITORIES;
+  let notificationItems = NOTIFICATIONS.map((item) => ({ ...item }));
   const studioState = () => ({
     halted,
     reason: halted ? haltReason : null,
@@ -472,8 +657,98 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
     if (path.endsWith("/transition")) return json({ id: "ticket-1", status: "MERGING", from_state: "HUMAN_REVIEW", to_state: "MERGING", event: "ticket.transitioned", audit_seq: 42 });
     if (path === "/api/v1/team") return json(TEAM);
     if (path === "/api/v1/evals") return json(EVALS);
-    if (path === "/api/v1/metrics") return json(METRICS);
-    if (path === "/api/v1/audit/verify") return json({ ok: true, anchored: true, detail: "" });
+    if (path === "/api/v1/evals/runs") return json(EVAL_RUNS);
+    if (path.startsWith("/api/v1/evals/runs/")) {
+      const runId = path.split("/").pop() ?? "run-2";
+      const summary = EVAL_RUNS.find((run) => run.id === runId) ?? EVAL_RUNS[0];
+      const comparison =
+        runId === "run-1"
+          ? {
+              ...EVALS,
+              batch_id: "batch-1",
+              profiles: EVALS.profiles.slice(1),
+              pareto_frontier: ["mock-strong@v1"],
+              chart: {
+                x: "median_cost_usd",
+                y: "pass_at_1",
+                points: EVALS.chart.points.slice(1),
+              },
+            }
+          : EVALS;
+      return json({
+        ...summary,
+        detail: { batch_id: summary.batch_id, comparison },
+        regression_cases: [
+          {
+            id: "case-1",
+            source_ticket_id: "ticket-1",
+            difficulty: "HARD",
+            base_commit_sha: "abc123def4567890",
+            created_at: "2026-12-30T10:00:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/api/v1/metrics") {
+      const window = url.searchParams.get("window");
+      if (window === "24h") return json(METRICS_24H);
+      const repoId = url.searchParams.get("repo_id");
+      if (repoId) {
+        return json({
+          ...METRICS,
+          repo_id: repoId,
+          by_repo: METRICS.by_repo.filter((row) => row.repo_id === repoId),
+        });
+      }
+      return json(METRICS);
+    }
+    if (path === "/api/v1/audit/verify") {
+      return json({ ok: true, anchored: true, detail: "", first_bad_seq: null });
+    }
+    if (path === "/api/v1/audit") {
+      const ticketId = url.searchParams.get("ticket_id");
+      const actor = url.searchParams.get("actor");
+      const event = url.searchParams.get("event");
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const rows = AUDIT_ROWS.filter(
+        (row) =>
+          (!ticketId || row.ticket_id === ticketId) &&
+          (!actor || row.actor === actor) &&
+          (!event || row.event === event),
+      );
+      const page = rows.slice(offset, offset + limit);
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: {
+          "X-Total-Count": String(rows.length),
+          "X-Page-Limit": String(limit),
+          "X-Page-Offset": String(offset),
+        },
+        body: JSON.stringify(page),
+      });
+    }
+    if (path === "/api/v1/status") return json(SYSTEM_STATUS);
+    if (path === "/api/v1/notifications") {
+      return json({
+        unread_count: notificationItems.filter((item) => !item.read).length,
+        items: notificationItems,
+      });
+    }
+    if (path === "/api/v1/notifications/read-all") {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      notificationItems = notificationItems.map((item) => ({ ...item, read: true }));
+      return json({ read: true, unread_count: 0 });
+    }
+    if (path.startsWith("/api/v1/notifications/") && path.endsWith("/read")) {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      const id = decodeURIComponent(path.split("/")[4] ?? "");
+      notificationItems = notificationItems.map((item) =>
+        item.id === id ? { ...item, read: true } : item,
+      );
+      return json({ read: true, unread_count: notificationItems.filter((item) => !item.read).length });
+    }
     return json({ code: "studio.not_found", message: "not mocked", detail: null }, 404);
   });
 }

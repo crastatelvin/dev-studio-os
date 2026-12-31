@@ -370,6 +370,12 @@ export function Inbox({ me }: { readonly me: Me }) {
                           setCustomAnswer(event.target.value);
                           setCustomError(null);
                         }}
+                        onKeyDown={(event) => {
+                          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.form?.requestSubmit();
+                          }
+                        }}
                         placeholder="Write the direction the studio should follow…"
                         disabled={submitting === active.id}
                       />

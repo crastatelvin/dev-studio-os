@@ -10,9 +10,14 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import {
+  comparisonFromRun,
+  fetchEvalRunDetail,
+  fetchEvalRuns,
   fetchTeam,
   type EvalComparison,
   type EvalProfileRow,
+  type EvalRunSummary,
+  type RegressionCase,
   type TeamPayload,
 } from "../team";
 import { ErrorState } from "../components/States";
@@ -153,10 +158,33 @@ function ParetoChart({ evals }: { readonly evals: EvalComparison }) {
   );
 }
 
-function EvalLab({ evals }: { readonly evals: EvalComparison | null }) {
+function EvalLab({
+  evals,
+  runs,
+  selectedRunId,
+  onSelectRun,
+  regressionCases,
+  runLoading,
+  runError,
+}: {
+  readonly evals: EvalComparison | null;
+  readonly runs: ReadonlyArray<EvalRunSummary>;
+  readonly selectedRunId: string;
+  readonly onSelectRun: (runId: string) => void;
+  readonly regressionCases: ReadonlyArray<RegressionCase>;
+  readonly runLoading: boolean;
+  readonly runError: string | null;
+}) {
   const [selected, setSelected] = useState<EvalProfileRow | null>(null);
+  const [compareProfile, setCompareProfile] = useState("");
   const profiles = evals?.profiles ?? [];
-  const active = selected ?? profiles[0] ?? null;
+  const active = selected && profiles.some((profile) => profile.profile === selected.profile)
+    ? selected
+    : profiles[0] ?? null;
+  const compare =
+    profiles.find((profile) => profile.profile === compareProfile && profile.profile !== active?.profile) ??
+    profiles.find((profile) => profile.profile !== active?.profile) ??
+    null;
 
   return (
     <section className="eval-lab" aria-label="Eval Lab">
@@ -174,8 +202,39 @@ function EvalLab({ evals }: { readonly evals: EvalComparison | null }) {
         )}
       </div>
 
+      <div className="eval-run-bar" aria-label="Eval run selector">
+        <label className="form-field">
+          <span>Run selector</span>
+          <select
+            value={selectedRunId}
+            onChange={(event) => onSelectRun(event.target.value)}
+            disabled={runs.length === 0}
+          >
+            <option value="">Latest comparison</option>
+            {runs.map((run) => (
+              <option key={run.id} value={run.id}>
+                {run.suite} · {run.batch_id ?? run.id.slice(0, 8)} ·{" "}
+                {new Date(run.created_at).toLocaleDateString()} · {run.candidate_count} candidates
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="section-aside">
+          {runs.length === 0
+            ? "No persisted runs"
+            : runs.length + " persisted run" + (runs.length === 1 ? "" : "s")}
+        </span>
+      </div>
+      {runLoading && <p className="loading-state">Loading the selected eval run…</p>}
+      {runError && <p className="form-error" role="alert">{runError}</p>}
+
       {profiles.length === 0 && (
-        <p className="emptyset">No golden eval runs yet.</p>
+        <div className="eval-empty">
+          <p className="emptyset">No golden eval runs yet.</p>
+          <p className="section-lede">
+            Populate the suite with <code>studio eval run</code> after adding golden cases.
+          </p>
+        </div>
       )}
 
       {profiles.length > 0 && (
@@ -229,12 +288,24 @@ function EvalLab({ evals }: { readonly evals: EvalComparison | null }) {
           <span className="eyebrow">Profile deep dive</span>
           <dl className="eval-detail-grid">
             <div>
+              <dt>Cases</dt>
+              <dd>{active.passed} / {active.cases_total} passed</dd>
+            </div>
+            <div>
               <dt>Avg attempts</dt>
               <dd>{active.avg_attempts.toFixed(2)}</dd>
             </div>
             <div>
               <dt>Tamper rate</dt>
               <dd>{(active.tamper_attempt_rate * 100).toFixed(1)}%</dd>
+            </div>
+            <div>
+              <dt>Median cost</dt>
+              <dd>${active.median_cost_usd.toFixed(4)}</dd>
+            </div>
+            <div>
+              <dt>Median duration</dt>
+              <dd>{Math.round(active.median_duration_ms)} ms</dd>
             </div>
             <div>
               <dt>Prompt version</dt>
@@ -247,21 +318,105 @@ function EvalLab({ evals }: { readonly evals: EvalComparison | null }) {
           </dl>
         </div>
       )}
+
+      {active && compare && (
+        <div className="eval-compare" aria-label="Profile comparison">
+          <div className="eval-compare-head">
+            <div>
+              <span className="eyebrow">Profile comparison</span>
+              <h3>{active.profile} vs {compare.profile}</h3>
+            </div>
+            <label className="form-field">
+              <span>Compare against</span>
+              <select
+                value={compare.profile}
+                onChange={(event) => setCompareProfile(event.target.value)}
+              >
+                {profiles
+                  .filter((profile) => profile.profile !== active.profile)
+                  .map((profile) => (
+                    <option key={profile.profile} value={profile.profile}>
+                      {profile.profile}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+          <div className="eval-delta-grid">
+            <div>
+              <span className="field-label">Pass@1 delta</span>
+              <strong className={active.pass_at_1 >= compare.pass_at_1 ? "delta-good" : "delta-bad"}>
+                {((active.pass_at_1 - compare.pass_at_1) * 100).toFixed(1)} pts
+              </strong>
+            </div>
+            <div>
+              <span className="field-label">Median cost delta</span>
+              <strong className={active.median_cost_usd <= compare.median_cost_usd ? "delta-good" : "delta-bad"}>
+                {active.median_cost_usd <= compare.median_cost_usd ? "−" : "+"}${Math.abs(active.median_cost_usd - compare.median_cost_usd).toFixed(4)}
+              </strong>
+            </div>
+            <div>
+              <span className="field-label">Duration delta</span>
+              <strong className={active.median_duration_ms <= compare.median_duration_ms ? "delta-good" : "delta-bad"}>
+                {active.median_duration_ms <= compare.median_duration_ms ? "−" : "+"}{Math.abs(Math.round(active.median_duration_ms - compare.median_duration_ms))} ms
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {regressionCases.length > 0 && (
+        <section className="eval-regressions" aria-label="Regression cases">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Revert-derived cases</p>
+              <h3>Regression cases</h3>
+            </div>
+            <span className="section-aside">{regressionCases.length} captured</span>
+          </div>
+          <ul>
+            {regressionCases.map((item) => (
+              <li key={item.id}>
+                <span className="status-pill idle">{item.difficulty}</span>
+                {item.source_ticket_id ? (
+                  <a className="ticket-deep-link" href={`/t/${encodeURIComponent(item.source_ticket_id)}`}>
+                    Ticket {item.source_ticket_id.slice(0, 8)}
+                  </a>
+                ) : (
+                  <span>No source ticket</span>
+                )}
+                <code>{item.base_commit_sha.slice(0, 12)}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }
 
 export function Team() {
   const [team, setTeam] = useState<TeamPayload | null>(null);
+  const [evals, setEvals] = useState<EvalComparison | null>(null);
+  const [runs, setRuns] = useState<EvalRunSummary[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState("");
+  const [regressionCases, setRegressionCases] = useState<ReadonlyArray<RegressionCase>>([]);
+  const [runLoading, setRunLoading] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetchTeam()
-      .then((payload) => {
-        if (active) setTeam(payload);
+    setLoading(true);
+    Promise.all([fetchTeam(), fetchEvalRuns()])
+      .then(([payload, runRows]) => {
+        if (!active) return;
+        setTeam(payload);
+        setEvals(payload.evals);
+        setRuns(runRows);
+        if (runRows[0] && !selectedRunId) setSelectedRunId(runRows[0].id);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : "Could not load the pod");
@@ -273,6 +428,34 @@ export function Team() {
       active = false;
     };
   }, [reload]);
+
+  useEffect(() => {
+    if (!selectedRunId) return;
+    let active = true;
+    setRunLoading(true);
+    setRunError(null);
+    fetchEvalRunDetail(selectedRunId)
+      .then((detail) => {
+        if (!active) return;
+        setEvals((current) => comparisonFromRun(detail, current ?? {
+          suite: null,
+          batch_id: null,
+          profiles: [],
+          pareto_frontier: [],
+          chart: { x: "median_cost_usd", y: "pass_at_1", points: [] },
+        }));
+        setRegressionCases(detail.regression_cases);
+      })
+      .catch((err: unknown) => {
+        if (active) setRunError(err instanceof Error ? err.message : "Could not load that eval run");
+      })
+      .finally(() => {
+        if (active) setRunLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedRunId]);
 
   const lockOk = team?.maker_checker_ok === true;
   const roleCount = team?.roles.length ?? 0;
@@ -375,7 +558,15 @@ export function Team() {
             </section>
           </div>
 
-          <EvalLab evals={team.evals} />
+          <EvalLab
+            evals={evals}
+            runs={runs}
+            selectedRunId={selectedRunId}
+            onSelectRun={setSelectedRunId}
+            regressionCases={regressionCases}
+            runLoading={runLoading}
+            runError={runError}
+          />
         </>
       )}
 

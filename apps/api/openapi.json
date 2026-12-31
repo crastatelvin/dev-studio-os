@@ -1,6 +1,58 @@
 {
   "components": {
     "schemas": {
+      "AuditExplorerRowOut": {
+        "description": "One global audit row, with the payload available for row expansion.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "row_hash": {
+            "title": "Row Hash",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "event",
+          "actor",
+          "ticket_id",
+          "row_hash",
+          "ts"
+        ],
+        "title": "AuditExplorerRowOut",
+        "type": "object"
+      },
       "AuditRowOut": {
         "description": "One ledger row.",
         "properties": {
@@ -385,6 +437,115 @@
         "title": "EvalProfileOut",
         "type": "object"
       },
+      "EvalRunSummaryOut": {
+        "description": "One persisted eval run as shown in the run selector.",
+        "properties": {
+          "baseline_pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Pass Rate"
+          },
+          "baseline_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Run Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "candidate_count": {
+            "default": 0,
+            "title": "Candidate Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_ms": {
+            "default": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "pass_rate": {
+            "default": 0.0,
+            "title": "Pass Rate",
+            "type": "number"
+          },
+          "passed": {
+            "default": 0,
+            "title": "Passed",
+            "type": "integer"
+          },
+          "regression": {
+            "default": false,
+            "title": "Regression",
+            "type": "boolean"
+          },
+          "suite": {
+            "title": "Suite",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "usd_cost": {
+            "default": 0.0,
+            "title": "Usd Cost",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "suite",
+          "created_at"
+        ],
+        "title": "EvalRunSummaryOut",
+        "type": "object"
+      },
       "GlobTrustOut": {
         "properties": {
           "clean_merged_prs": {
@@ -640,8 +801,126 @@
         "type": "object"
       },
       "MetricsOut": {
-        "description": "Cheap, real cockpit metrics: tickets by status and total recorded spend.",
+        "description": "Outcome metrics plus status distribution, window metadata, and definitions.",
         "properties": {
+          "by_repo": {
+            "items": {
+              "$ref": "#/components/schemas/RepoMetricsOut"
+            },
+            "title": "By Repo",
+            "type": "array"
+          },
+          "change_failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Failure Rate"
+          },
+          "cost_per_merged_ticket_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Merged Ticket Usd"
+          },
+          "definitions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Definitions",
+            "type": "object"
+          },
+          "has_data": {
+            "default": false,
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "pass_at_1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass At 1"
+          },
+          "repo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Id"
+          },
+          "review_minutes_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Minutes Avg"
+          },
+          "review_minutes_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Minutes Median"
+          },
+          "rework_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rework Rate"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "tickets_active": {
+            "default": 0,
+            "title": "Tickets Active",
+            "type": "integer"
+          },
+          "tickets_blocked": {
+            "default": 0,
+            "title": "Tickets Blocked",
+            "type": "integer"
+          },
           "tickets_by_status": {
             "additionalProperties": {
               "type": "integer"
@@ -649,21 +928,372 @@
             "title": "Tickets By Status",
             "type": "object"
           },
+          "tickets_merged": {
+            "default": 0,
+            "title": "Tickets Merged",
+            "type": "integer"
+          },
+          "tickets_rejected": {
+            "default": 0,
+            "title": "Tickets Rejected",
+            "type": "integer"
+          },
+          "tickets_reverted": {
+            "default": 0,
+            "title": "Tickets Reverted",
+            "type": "integer"
+          },
+          "tickets_tampered": {
+            "default": 0,
+            "title": "Tickets Tampered",
+            "type": "integer"
+          },
           "tickets_total": {
+            "default": 0,
             "title": "Tickets Total",
             "type": "integer"
           },
           "total_cost_usd": {
+            "default": 0.0,
             "title": "Total Cost Usd",
             "type": "number"
+          },
+          "window": {
+            "default": "all",
+            "title": "Window",
+            "type": "string"
+          },
+          "wip_review_pressure": {
+            "default": 0,
+            "title": "Wip Review Pressure",
+            "type": "integer"
+          }
+        },
+        "title": "MetricsOut",
+        "type": "object"
+      },
+      "NotificationListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
           }
         },
         "required": [
-          "tickets_total",
-          "tickets_by_status",
-          "total_cost_usd"
+          "unread_count"
         ],
-        "title": "MetricsOut",
+        "title": "NotificationListOut",
+        "type": "object"
+      },
+      "NotificationOut": {
+        "description": "A derived, deduplicated notification.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "escalation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation Id"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "read": {
+            "default": false,
+            "title": "Read",
+            "type": "boolean"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "severity",
+          "title",
+          "body",
+          "href"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
+      "NotificationReadOut": {
+        "properties": {
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "read",
+          "unread_count"
+        ],
+        "title": "NotificationReadOut",
+        "type": "object"
+      },
+      "ProviderHealthOut": {
+        "description": "Provider configuration state. Credential values are never returned.",
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "configured"
+        ],
+        "title": "ProviderHealthOut",
+        "type": "object"
+      },
+      "QueueHealthOut": {
+        "description": "Queue depth and age without exposing job payloads.",
+        "properties": {
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "oldest_lease_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Lease Age Seconds"
+          },
+          "oldest_pending_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Pending Age Seconds"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "running": {
+            "default": 0,
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "title": "QueueHealthOut",
+        "type": "object"
+      },
+      "RepoMetricsOut": {
+        "description": "The same outcome metrics scoped to one repository.",
+        "properties": {
+          "change_failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Failure Rate"
+          },
+          "cost_per_merged_ticket_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Merged Ticket Usd"
+          },
+          "has_data": {
+            "default": false,
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pass_at_1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass At 1"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "review_minutes_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Minutes Avg"
+          },
+          "review_minutes_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Minutes Median"
+          },
+          "rework_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rework Rate"
+          },
+          "tickets_active": {
+            "default": 0,
+            "title": "Tickets Active",
+            "type": "integer"
+          },
+          "tickets_blocked": {
+            "default": 0,
+            "title": "Tickets Blocked",
+            "type": "integer"
+          },
+          "tickets_merged": {
+            "default": 0,
+            "title": "Tickets Merged",
+            "type": "integer"
+          },
+          "tickets_rejected": {
+            "default": 0,
+            "title": "Tickets Rejected",
+            "type": "integer"
+          },
+          "tickets_reverted": {
+            "default": 0,
+            "title": "Tickets Reverted",
+            "type": "integer"
+          },
+          "tickets_tampered": {
+            "default": 0,
+            "title": "Tickets Tampered",
+            "type": "integer"
+          },
+          "tickets_total": {
+            "default": 0,
+            "title": "Tickets Total",
+            "type": "integer"
+          },
+          "total_cost_usd": {
+            "default": 0.0,
+            "title": "Total Cost Usd",
+            "type": "number"
+          },
+          "wip_review_pressure": {
+            "default": 0,
+            "title": "Wip Review Pressure",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repo_id",
+          "name"
+        ],
+        "title": "RepoMetricsOut",
         "type": "object"
       },
       "RepositoryCreate": {
@@ -1053,6 +1683,75 @@
           "halted"
         ],
         "title": "StudioStateOut",
+        "type": "object"
+      },
+      "SystemStatusOut": {
+        "description": "Safe operational status for the health strip.",
+        "properties": {
+          "api": {
+            "default": "reachable",
+            "title": "Api",
+            "type": "string"
+          },
+          "audit_anchored": {
+            "default": false,
+            "title": "Audit Anchored",
+            "type": "boolean"
+          },
+          "audit_chain_ok": {
+            "default": false,
+            "title": "Audit Chain Ok",
+            "type": "boolean"
+          },
+          "audit_detail": {
+            "default": "",
+            "title": "Audit Detail",
+            "type": "string"
+          },
+          "audit_first_bad_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit First Bad Seq"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "database": {
+            "default": false,
+            "title": "Database",
+            "type": "boolean"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderHealthOut"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueHealthOut"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "worker": {
+            "$ref": "#/components/schemas/WorkerHealthOut"
+          }
+        },
+        "required": [
+          "checked_at",
+          "status"
+        ],
+        "title": "SystemStatusOut",
         "type": "object"
       },
       "TeamOut": {
@@ -1640,6 +2339,42 @@
         ],
         "title": "VisualDiffOut",
         "type": "object"
+      },
+      "WorkerHealthOut": {
+        "description": "Derived worker liveness from unexpired queue leases.",
+        "properties": {
+          "active_leases": {
+            "default": 0,
+            "title": "Active Leases",
+            "type": "integer"
+          },
+          "last_lease_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Lease Expires At"
+          },
+          "lease_owners": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lease Owners",
+            "type": "array"
+          },
+          "status": {
+            "default": "unknown",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "WorkerHealthOut",
+        "type": "object"
       }
     }
   },
@@ -1650,6 +2385,157 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/audit": {
+      "get": {
+        "description": "Paginated global audit search with explicit total metadata.",
+        "operationId": "explorer_api_v1_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticket_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[a-z][a-z0-9_.-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditExplorerRowOut"
+                  },
+                  "title": "Response Explorer Api V1 Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Explorer",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/audit/verify": {
       "get": {
         "description": "Verify the ledger against its anchors and report the first bad row, if any.\n\n``anchored`` is reported separately from ``ok`` on purpose: an internally\nconsistent chain that has never been checkpointed cannot prove it was not\ntruncated, and a caller that treats the two as the same thing is over-reading the\nresult.",
@@ -1931,6 +2817,54 @@
         ]
       }
     },
+    "/api/v1/evals/runs": {
+      "get": {
+        "description": "Newest persisted eval runs, including suite and batch metadata.",
+        "operationId": "list_eval_runs_api_v1_evals_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalRunSummaryOut"
+                  },
+                  "title": "Response List Eval Runs Api V1 Evals Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Eval Runs",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
     "/api/v1/evals/runs/{run_id}": {
       "get": {
         "description": "One persisted evaluation run, with its full metric detail.",
@@ -2050,8 +2984,44 @@
     },
     "/api/v1/metrics": {
       "get": {
-        "description": "Ticket counts by status and the ledger's total spend.",
+        "description": "Outcome and DORA-style metrics with a fixed, documented interpretation.",
         "operationId": "metrics_api_v1_metrics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "all"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2062,11 +3032,150 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Metrics",
         "tags": [
           "metrics"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "description": "Derived notifications with the session's durable read state.",
+        "operationId": "list_notifications_api_v1_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "operationId": "mark_all_read_api_v1_notifications_read_all_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark All Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "post": {
+        "operationId": "mark_read_api_v1_notifications__notification_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Read",
+        "tags": [
+          "notifications"
         ]
       }
     },
@@ -2285,6 +3394,28 @@
         "summary": "Repository Trust",
         "tags": [
           "trust"
+        ]
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "description": "Queue, lease, audit, and provider state with no credential values.",
+        "operationId": "system_status_api_v1_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Status",
+        "tags": [
+          "status"
         ]
       }
     },
@@ -3292,6 +4423,157 @@
         ]
       }
     },
+    "/audit": {
+      "get": {
+        "description": "Paginated global audit search with explicit total metadata.",
+        "operationId": "explorer_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticket_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[a-z][a-z0-9_.-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditExplorerRowOut"
+                  },
+                  "title": "Response Explorer Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Explorer",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/audit/verify": {
       "get": {
         "description": "Verify the ledger against its anchors and report the first bad row, if any.\n\n``anchored`` is reported separately from ``ok`` on purpose: an internally\nconsistent chain that has never been checkpointed cannot prove it was not\ntruncated, and a caller that treats the two as the same thing is over-reading the\nresult.",
@@ -3573,6 +4855,54 @@
         ]
       }
     },
+    "/evals/runs": {
+      "get": {
+        "description": "Newest persisted eval runs, including suite and batch metadata.",
+        "operationId": "list_eval_runs_evals_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalRunSummaryOut"
+                  },
+                  "title": "Response List Eval Runs Evals Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Eval Runs",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
     "/evals/runs/{run_id}": {
       "get": {
         "description": "One persisted evaluation run, with its full metric detail.",
@@ -3692,8 +5022,44 @@
     },
     "/metrics": {
       "get": {
-        "description": "Ticket counts by status and the ledger's total spend.",
+        "description": "Outcome and DORA-style metrics with a fixed, documented interpretation.",
         "operationId": "metrics_metrics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "all"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3704,11 +5070,150 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Metrics",
         "tags": [
           "metrics"
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "description": "Derived notifications with the session's durable read state.",
+        "operationId": "list_notifications_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "operationId": "mark_all_read_notifications_read_all_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark All Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/{notification_id}/read": {
+      "post": {
+        "operationId": "mark_read_notifications__notification_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Read",
+        "tags": [
+          "notifications"
         ]
       }
     },
@@ -3947,6 +5452,28 @@
         "summary": "Repository Trust",
         "tags": [
           "trust"
+        ]
+      }
+    },
+    "/status": {
+      "get": {
+        "description": "Queue, lease, audit, and provider state with no credential values.",
+        "operationId": "system_status_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Status",
+        "tags": [
+          "status"
         ]
       }
     },

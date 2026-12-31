@@ -319,14 +319,6 @@ class EvalComparisonOut(BaseModel):
     )
 
 
-class MetricsOut(BaseModel):
-    """Cheap, real cockpit metrics: tickets by status and total recorded spend."""
-
-    tickets_total: int
-    tickets_by_status: dict[str, int]
-    total_cost_usd: float
-
-
 class MeOut(BaseModel):
     """The identity and capability view used by the shell and auth gate."""
 
@@ -357,3 +349,147 @@ class StudioStateOut(BaseModel):
     changed_by: str | None = None
     changed_at: str | None = None
     seq: int | None = None
+
+
+class OutcomeMetricsOut(BaseModel):
+    """Ticket outcome, review, and DORA-style measures for one cohort."""
+
+    tickets_total: int = 0
+    tickets_active: int = 0
+    tickets_merged: int = 0
+    tickets_reverted: int = 0
+    tickets_rejected: int = 0
+    tickets_blocked: int = 0
+    tickets_tampered: int = 0
+    total_cost_usd: float = 0.0
+    cost_per_merged_ticket_usd: float | None = None
+    review_minutes_avg: float | None = None
+    review_minutes_median: float | None = None
+    change_failure_rate: float | None = None
+    rework_rate: float | None = None
+    pass_at_1: float | None = None
+    wip_review_pressure: int = 0
+    has_data: bool = False
+
+
+class RepoMetricsOut(OutcomeMetricsOut):
+    """The same outcome metrics scoped to one repository."""
+
+    repo_id: str
+    name: str
+
+
+class MetricsOut(OutcomeMetricsOut):
+    """Outcome metrics plus status distribution, window metadata, and definitions."""
+
+    tickets_by_status: dict[str, int] = Field(default_factory=dict)
+    window: str = "all"
+    repo_id: str | None = None
+    since: dt.datetime | None = None
+    definitions: dict[str, str] = Field(default_factory=dict)
+    by_repo: list[RepoMetricsOut] = Field(default_factory=list)
+
+
+class AuditExplorerRowOut(AuditRowOut):
+    """One global audit row, with the payload available for row expansion."""
+
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class EvalRunSummaryOut(BaseModel):
+    """One persisted eval run as shown in the run selector."""
+
+    id: str
+    suite: str
+    model_id: str | None = None
+    passed: int = 0
+    failed: int = 0
+    total: int = 0
+    pass_rate: float = 0.0
+    usd_cost: float = 0.0
+    duration_ms: int = 0
+    baseline_run_id: str | None = None
+    baseline_pass_rate: float | None = None
+    regression: bool = False
+    batch_id: str | None = None
+    candidate_count: int = 0
+    created_at: dt.datetime
+
+
+class RegressionCaseOut(BaseModel):
+    """A revert-derived or ticket-derived eval case available for inspection."""
+
+    id: str
+    source_ticket_id: str | None = None
+    difficulty: str
+    base_commit_sha: str
+    created_at: dt.datetime
+
+
+class QueueHealthOut(BaseModel):
+    """Queue depth and age without exposing job payloads."""
+
+    pending: int = 0
+    running: int = 0
+    failed: int = 0
+    done: int = 0
+    oldest_pending_age_seconds: float | None = None
+    oldest_lease_age_seconds: float | None = None
+
+
+class WorkerHealthOut(BaseModel):
+    """Derived worker liveness from unexpired queue leases."""
+
+    status: str = "unknown"
+    active_leases: int = 0
+    lease_owners: list[str] = Field(default_factory=list)
+    last_lease_expires_at: dt.datetime | None = None
+
+
+class ProviderHealthOut(BaseModel):
+    """Provider configuration state. Credential values are never returned."""
+
+    name: str
+    state: str
+    configured: bool
+
+
+class SystemStatusOut(BaseModel):
+    """Safe operational status for the health strip."""
+
+    checked_at: dt.datetime
+    status: str
+    api: str = "reachable"
+    database: bool = False
+    audit_chain_ok: bool = False
+    audit_anchored: bool = False
+    audit_detail: str = ""
+    audit_first_bad_seq: int | None = None
+    queue: QueueHealthOut = Field(default_factory=QueueHealthOut)
+    worker: WorkerHealthOut = Field(default_factory=WorkerHealthOut)
+    providers: list[ProviderHealthOut] = Field(default_factory=list)
+
+
+class NotificationOut(BaseModel):
+    """A derived, deduplicated notification."""
+
+    id: str
+    category: str
+    severity: str
+    title: str
+    body: str
+    ticket_id: str | None = None
+    escalation_id: str | None = None
+    href: str
+    created_at: dt.datetime | None = None
+    read: bool = False
+
+
+class NotificationListOut(BaseModel):
+    unread_count: int
+    items: list[NotificationOut] = Field(default_factory=list)
+
+
+class NotificationReadOut(BaseModel):
+    read: bool
+    unread_count: int
