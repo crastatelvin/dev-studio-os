@@ -32,7 +32,8 @@ the source specs and is normative.
 Phase 0 (foundation, tooling, sandbox image, fixture repo) — complete.
 Phase 1 (core, worktrees, integrity) — complete (`v0.1.0-core-guards`).
 Phase 2 (5-employee pod and orchestrator) — complete (`v0.2.0-pod`).
-Phase 3 (review cockpit UI and API) — next.
+Phase 3 (review cockpit UI and API) — complete (`v0.3.0-cockpit`).
+Phase 4 (GitHub, golden evals and DORA) — next.
 See `docs/DEV_STUDIO_CHECKLIST.md` for the master tracker and `docs/DEV_STUDIO_PLAN.md`
 for the 64-task micro-step playbook.
 
