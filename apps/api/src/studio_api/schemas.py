@@ -9,7 +9,7 @@ model output -- would silently become public.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from studio_core.enums import Role, TicketState
@@ -136,6 +136,7 @@ class AuditRowOut(BaseModel):
     ticket_id: str | None
     row_hash: str
     ts: dt.datetime
+    payload: dict[str, Any] = Field(default_factory=dict)
 
 
 class HealthOut(BaseModel):
@@ -393,8 +394,6 @@ class MetricsOut(OutcomeMetricsOut):
 class AuditExplorerRowOut(AuditRowOut):
     """One global audit row, with the payload available for row expansion."""
 
-    payload: dict[str, Any] = Field(default_factory=dict)
-
 
 class EvalRunSummaryOut(BaseModel):
     """One persisted eval run as shown in the run selector."""
@@ -493,3 +492,67 @@ class NotificationListOut(BaseModel):
 class NotificationReadOut(BaseModel):
     read: bool
     unread_count: int
+
+
+class BriefingCheckOut(BaseModel):
+    """One machine proof cited by the Scribe briefing."""
+
+    name: str
+    status: str
+    exit_code: int
+    check_id: str | None = None
+    log_sha: str
+
+
+class BriefingSpecItemOut(BaseModel):
+    requirement_id: str
+    satisfied: bool
+    evidence: str
+
+
+class BriefingCitationOut(BaseModel):
+    kind: str
+    ref: str
+    label: str
+
+
+class BriefingOut(BaseModel):
+    """Structured Scribe briefing; unavailable when no verified packet exists."""
+
+    available: bool = False
+    stage_run_id: str | None = None
+    title: str = ""
+    summary: str = ""
+    what_changed: str = ""
+    why: list[BriefingSpecItemOut] = Field(default_factory=list)
+    proof: list[BriefingCheckOut] = Field(default_factory=list)
+    risk: list[str] = Field(default_factory=list)
+    uncertainty: list[str] = Field(default_factory=list)
+    rollback_note: str = ""
+    citations: list[BriefingCitationOut] = Field(default_factory=list)
+    created_at: dt.datetime | None = None
+
+
+class ReviewCommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_path: str = Field(min_length=1, max_length=500)
+    line: int = Field(ge=1)
+    side: Literal["old", "new"]
+    body: str = Field(min_length=1, max_length=4000)
+    parent_id: str | None = None
+
+
+class ReviewCommentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    ticket_id: str
+    file_path: str
+    line: int
+    side: str
+    body: str
+    author: str
+    resolved_at: dt.datetime | None = None
+    parent_id: str | None = None
+    created_at: dt.datetime

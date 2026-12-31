@@ -15,9 +15,9 @@
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
 | **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `14` | `14` | `100%` | Complete |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `14` | `14` | `100%` | Complete |
-| **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
+| **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `12` | `12` | `100%` | Complete |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`42`** | **`64`** | **`66%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`52`** | **`64`** | **`81%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -77,32 +77,32 @@
 - [x] **`U-2.5` Global audit explorer API** — filters, pagination, total metadata, invalid-filter rejection.
 - [x] **`U-2.6` Audit explorer UI and chain diagnostics** — table, filters, export, first-bad-seq, ticket deep links.
 - [x] **`U-2.7` Eval run list and selector** — run summaries, suite/batch metadata, empty state.
-- [ ] **`U-2.8` Eval detail, comparison, regression cases** — profile panel, run deltas, revert-derived cases.
+- [x] **`U-2.8` Eval detail, comparison, regression cases** — profile panel, run deltas, revert-derived cases.
 - [x] **`U-2.9` Notifications derivation and API** — categories, severity, read state, dedupe, endpoints.
 - [x] **`U-2.10` Notification centre UI** — bell, unread count, grouping, deep links, mark all read.
 - [x] **`U-2.11` Queue, worker, and provider health** — status endpoint, health strip, no secret leakage.
 - [x] **`U-2.12` Command palette v2** — navigation, actions, tickets, repos, recents, shortcut chips.
 - [x] **`U-2.13` Shortcut sheet and keyboard discovery** — `?` dialog, tooltips, input-safe handlers.
 - [x] **`U-2.14` Trust and insight tests** — contracts, Playwright, axe, bundle, security checks.
-- [ ] **🏁 Phase 2 Exit Gate:** repos, trust, outcome metrics, audit explorer, eval runs, notifications, and health are accessible; every number drills into its source.
+- [x] **🏁 Phase 2 Exit Gate:** repos, trust, outcome metrics, audit explorer, eval runs, notifications, and health are accessible; every number drills into its source.
 
 ---
 
 ## 4. Phase 3 — Premium Experience
 
-- [ ] **`U-3.1` Scribe review briefing** — structured summary, evidence citations, safe fallback.
-- [ ] **`U-3.2` Rich diff viewer** — files, line numbers, syntax, wrap, copy, file tree; `.diff-text` preserved.
-- [ ] **`U-3.3` Visual diff modes** — overlay, side-by-side, difference view, zoom, keyboard slider.
-- [ ] **`U-3.4` Inline review comments API** — table, CRUD/resolve endpoints, auth, audit, path validation.
-- [ ] **`U-3.5` Inline review comments UI** — line threads, resolve, keyboard/screen-reader support.
-- [ ] **`U-3.6` Decision notes and sign-off checklist** — review checklist, notes in audit, required reasons.
-- [ ] **`U-3.7` Settings full pass** — appearance, notifications, shortcuts, providers, about; no dead switches.
-- [ ] **`U-3.8` Parchment theme and density modes** — both themes pass contrast; density persists.
-- [ ] **`U-3.9` Export and share evidence packet** — redacted JSON export, copy link, valid content.
-- [ ] **`U-3.10` Mobile and touch pass** — drawers, sheets, tabs, 44px targets, no overflow.
-- [ ] **`U-3.11` Accessibility and motion polish** — keyboard paths, focus traps, 200% zoom, reduced motion.
-- [ ] **`U-3.12` Performance, bundle, visual regression** — lazy routes, budget gate, snapshots, CLS 0.
-- [ ] **🏁 Phase 3 Exit Gate:** full review completes in under two minutes; evidence packet stands alone; both themes and 390px pass accessibility and visual gates.
+- [x] **`U-3.1` Scribe review briefing** — structured summary, evidence citations, safe fallback.
+- [x] **`U-3.2` Rich diff viewer** — files, line numbers, syntax, wrap, copy, file tree; `.diff-text` preserved.
+- [x] **`U-3.3` Visual diff modes** — overlay, side-by-side, difference view, zoom, keyboard slider.
+- [x] **`U-3.4` Inline review comments API** — table, CRUD/resolve endpoints, auth, audit, path validation.
+- [x] **`U-3.5` Inline review comments UI** — line threads, resolve, keyboard/screen-reader support.
+- [x] **`U-3.6` Decision notes and sign-off checklist** — review checklist, notes in audit, required reasons.
+- [x] **`U-3.7` Settings full pass** — appearance, notifications, shortcuts, providers, about; no dead switches.
+- [x] **`U-3.8` Parchment theme and density modes** — both themes pass contrast; density persists.
+- [x] **`U-3.9` Export and share evidence packet** — redacted JSON export, copy link, valid content.
+- [x] **`U-3.10` Mobile and touch pass** — drawers, sheets, tabs, 44px targets, no overflow.
+- [x] **`U-3.11` Accessibility and motion polish** — keyboard paths, focus traps, 200% zoom, reduced motion.
+- [x] **`U-3.12` Performance, bundle, visual regression** — lazy routes, budget gate, snapshots, CLS 0.
+- [x] **🏁 Phase 3 Exit Gate:** full review completes in under two minutes; evidence packet stands alone; both themes and 390px pass accessibility and visual gates.
 
 ---
 

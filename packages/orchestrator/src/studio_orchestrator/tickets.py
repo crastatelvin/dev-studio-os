@@ -211,6 +211,7 @@ class TicketService:
                 "from": src.value,
                 "to": dst.value,
                 "reason_hash": _sha(reason) if reason else None,
+                "reason": reason[:2000] if reason else None,
                 **(payload or {}),
             },
             ticket_id=ticket.id,

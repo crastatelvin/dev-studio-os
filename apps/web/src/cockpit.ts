@@ -13,6 +13,7 @@ export interface TicketDetail {
   readonly risk_tier: string;
   readonly cost_spent_usd: number;
   readonly max_cost_usd: number;
+  readonly max_diff_lines?: number;
   readonly pr_url?: string | null;
   readonly blocked_reason?: string | null;
   readonly spec_approved_by?: string | null;
@@ -80,6 +81,52 @@ export interface VisualDiff {
   readonly total_pixels: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface BriefingCheck {
+  readonly name: string;
+  readonly status: string;
+  readonly exit_code: number;
+  readonly check_id: string | null;
+  readonly log_sha: string;
+}
+
+export interface BriefingCitation {
+  readonly kind: string;
+  readonly ref: string;
+  readonly label: string;
+}
+
+export interface BriefingSpecItem {
+  readonly requirement_id: string;
+  readonly satisfied: boolean;
+  readonly evidence: string;
+}
+
+export interface Briefing {
+  readonly available: boolean;
+  readonly stage_run_id: string | null;
+  readonly title: string;
+  readonly summary: string;
+  readonly what_changed: string;
+  readonly why: ReadonlyArray<BriefingSpecItem>;
+  readonly proof: ReadonlyArray<BriefingCheck>;
+  readonly risk: ReadonlyArray<string>;
+  readonly uncertainty: ReadonlyArray<string>;
+  readonly rollback_note: string;
+  readonly citations: ReadonlyArray<BriefingCitation>;
+  readonly created_at: string | null;
+}
+
+export async function fetchBriefing(ticketId: string): Promise<Briefing | null> {
+  try {
+    const briefing = await apiFetch<Briefing>(
+      `/api/v1/tickets/${encodeURIComponent(ticketId)}/briefing`,
+    );
+    return briefing.available ? briefing : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface TamperRow {

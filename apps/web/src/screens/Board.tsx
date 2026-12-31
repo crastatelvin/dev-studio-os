@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
 import {
   ArrowUpRight,
   ClipboardText,
@@ -129,14 +128,7 @@ function TicketCard({
   const caseNumber = ticket.id.slice(-4).toUpperCase();
   const canStart = ticket.status === "INTAKE";
   return (
-    <motion.article
-      className="card"
-      layout
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.035, 0.18), duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      whileHover={{ y: -2 }}
-    >
+    <article className="card" style={{ animationDelay: `${Math.min(index * 35, 180)}ms` }}>
       <div className="card-topline">
         <span className="case-serial">CASE / {caseNumber}</span>
         <span className={`card-status status-${ticket.status.toLowerCase()}`}>
@@ -191,7 +183,7 @@ function TicketCard({
           </button>
         )}
       </div>
-    </motion.article>
+    </article>
   );
 }
 
@@ -322,6 +314,7 @@ export function Board({
   readonly refreshKey?: number;
 }) {
   const [filters, setFilters] = useState<BoardFilters>(readFiltersFromUrl);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [items, setItems] = useState<TicketRow[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -472,7 +465,13 @@ export function Board({
         </div>
       </section>
 
-      <section className="board-filters" aria-label="Ticket filters">
+      <section className={`board-filters${filtersOpen ? " is-open" : ""}`} aria-label="Ticket filters">
+        <div className="filter-sheet-head">
+          <strong>Filters</strong>
+          <button type="button" className="icon-button" aria-label="Close filters" onClick={() => setFiltersOpen(false)}>
+            <X size={16} />
+          </button>
+        </div>
         <label className="filter-search">
           <MagnifyingGlass size={15} aria-hidden="true" />
           <span className="sr-only">Search tickets</span>
@@ -543,6 +542,14 @@ export function Board({
         <span className="result-count" aria-live="polite">
           {loading ? "Loading tickets…" : total === null ? items.length + " tickets" : "Showing " + items.length + " of " + total}
         </span>
+        <button
+          type="button"
+          className="btn mobile-filter-toggle"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((value) => !value)}
+        >
+          Filters{chips.length > 0 ? " (" + chips.length + ")" : ""}
+        </button>
         {hasFilters && (
           <div className="filter-chips" aria-label="Active filters">
             {chips.map((chip) => (
@@ -564,13 +571,11 @@ export function Board({
           const stageItems = byLane[stageKey] ?? [];
           if (!lane) return null;
           return (
-            <motion.div
+            <div
               key={lane.key}
               className={`lane lane--${lane.key}`}
               data-lane={lane.key}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: stageIndex * 0.025, duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              style={{ animationDelay: `${stageIndex * 25}ms` }}
             >
               <header className="lane-head">
                 <span className="lane-index">{String(stageIndex + 1).padStart(2, "0")}</span>
@@ -597,7 +602,7 @@ export function Board({
                     busy={busyStart === ticket.id}
                   />
                 ))}
-            </motion.div>
+            </div>
           );
         })}
       </section>

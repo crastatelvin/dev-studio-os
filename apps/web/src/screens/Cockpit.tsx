@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowSquareOut,
+  CaretDown,
+  CaretRight,
+  ChatCircle,
   Check,
   CheckCircle,
   CircleNotch,
@@ -21,15 +23,24 @@ import { toast } from "sonner";
 import { ApiError } from "../lib/api";
 import { actionForMove, type CockpitAction } from "../lib/cockpitActions";
 import { fetchLegalMoves, transitionTicket } from "../lib/tickets";
+import {
+  createReviewComment,
+  fetchReviewComments,
+  resolveReviewComment,
+  type ReviewComment,
+  type ReviewCommentInput,
+} from "../lib/comments";
 import type { AuditRow } from "../lib/audit";
-import { fileFromDiffLine, parseDiffSummary, slugForPath, tamperPaths, tamperSealPair } from "../lib/diff";
+import { fileFromDiffLine, parseDiff, parseDiffSummary, slugForPath, tamperPaths, tamperSealPair, type DiffLine } from "../lib/diff";
 import { DecisionDialog } from "../components/DecisionDialog";
 import { Drawer } from "../components/Drawer";
 import { ErrorState } from "../components/States";
 import {
+  fetchBriefing,
   fetchCockpit,
   fetchStageChecks,
   tamperEvidence,
+  type Briefing,
   type GateCheckRow,
   type SpecContract,
   type StageRow,
@@ -53,14 +64,138 @@ async function copyText(text: string, label: string): Promise<void> {
   }
 }
 
+function redactEvidence(text: string): string {
+  return text
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[REDACTED]")
+    .replace(/gh[pousr]_[A-Za-z0-9]{10,}/g, "[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/\/home\/[^\s"\\]+/g, "[private-path]")
+    .replace(/\/Users\/[^\s"\\]+/g, "[private-path]")
+    .replace(/[A-Za-z]:\\\\Users\\\\[^\s"\\]+/g, "[private-path]");
+}
+
+function buildEvidencePacket(input: {
+  readonly ticket: TicketDetail;
+  readonly spec: SpecContract | null;
+  readonly diffSummary: ReturnType<typeof parseDiffSummary>;
+  readonly checks: ReadonlyArray<GateCheckRow>;
+  readonly audit: ReadonlyArray<AuditRow>;
+  readonly stages: ReadonlyArray<StageRow>;
+}) {
+  const { ticket, spec, diffSummary, checks, audit, stages } = input;
+  return {
+    packet_version: 1,
+    exported_at: new Date().toISOString(),
+    ticket: {
+      id: ticket.id,
+      title: ticket.title,
+      status: ticket.status,
+      lane: ticket.lane,
+      risk_tier: ticket.risk_tier,
+      cost_spent_usd: ticket.cost_spent_usd,
+      max_cost_usd: ticket.max_cost_usd,
+      spec_approved_by: ticket.spec_approved_by ?? null,
+      spec_approved_at: ticket.spec_approved_at ?? null,
+      spec_sha: ticket.spec_sha ?? null,
+    },
+    spec,
+    diff_summary: diffSummary,
+    checks: checks.map((check) => ({
+      id: check.id,
+      name: check.name,
+      kind: check.kind,
+      status: check.status,
+      exit_code: check.exit_code,
+    })),
+    stages: stages.map((stage) => ({
+      id: stage.id,
+      role: stage.role,
+      attempt: stage.attempt,
+      outcome: stage.outcome,
+      model_id: stage.model_id ?? null,
+      usd_cost: Number(stage.usd_cost),
+      latency_ms: stage.latency_ms,
+      input_tokens: stage.input_tokens,
+      output_tokens: stage.output_tokens,
+    })),
+    audit: audit.map((row) => ({
+      seq: row.seq,
+      event: row.event,
+      actor: row.actor,
+      ticket_id: row.ticket_id,
+      row_hash: row.row_hash,
+      ts: row.ts,
+      reason: typeof row.payload?.reason === "string" ? row.payload.reason : null,
+    })),
+    approvals: audit
+      .filter((row) => row.actor === "human" && /approve|decision|merge/i.test(row.event))
+      .map((row) => ({ seq: row.seq, event: row.event, actor: row.actor, ts: row.ts })),
+  };
+}
+
 function VisualDiffView({ visual }: { readonly visual: VisualDiff }) {
   const [position, setPosition] = useState(50);
+  const [mode, setMode] = useState<"slider" | "side-by-side" | "difference">("slider");
+  const [zoomed, setZoomed] = useState(false);
   const style = { clipPath: `inset(0 0 0 ${position}%)` } satisfies CSSProperties;
+  const stageStyle: CSSProperties = {
+    aspectRatio: `${visual.width} / ${visual.height}`,
+    transform: zoomed ? "scale(1.5)" : undefined,
+    transformOrigin: "top left",
+  };
   return (
     <figure className="visual-diff">
-      <div className="visual-stage" style={{ aspectRatio: `${visual.width} / ${visual.height}` }}>
-        <img className="visual-before" src={visual.before_url} alt="Before screenshot" />
-        <img className="visual-after" src={visual.after_url} alt="After screenshot" style={style} />
+      <div className="visual-mode-bar" role="group" aria-label="Visual diff mode">
+        {(["slider", "side-by-side", "difference"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            className={mode === item ? "is-active" : undefined}
+            aria-pressed={mode === item}
+            onClick={() => setMode(item)}
+          >
+            {item === "slider" ? "Slider" : item === "side-by-side" ? "Side by side" : "Difference"}
+          </button>
+        ))}
+        <span className="visual-mode-spacer" />
+        <button type="button" className={zoomed ? "is-active" : undefined} aria-pressed={zoomed} onClick={() => setZoomed((value) => !value)}>
+          {zoomed ? "Fit" : "Zoom 1.5×"}
+        </button>
+      </div>
+      <div className="visual-viewport">
+        {mode === "slider" && (
+          <div className="visual-stage" style={stageStyle}>
+            <img className="visual-before" src={visual.before_url} alt="Before screenshot" />
+            <img className="visual-after" src={visual.after_url} alt="After screenshot" style={style} />
+            <span className="visual-label visual-label-before">Before</span>
+            <span className="visual-label visual-label-after">After</span>
+          </div>
+        )}
+        {mode === "side-by-side" && (
+          <div className="visual-side-by-side" style={zoomed ? { transform: "scale(1.5)", transformOrigin: "top left" } : undefined}>
+            <div className="visual-side">
+              <span className="visual-label">Before</span>
+              <img className="visual-before" src={visual.before_url} alt="Before screenshot" />
+            </div>
+            <div className="visual-side">
+              <span className="visual-label">After</span>
+              <img className="visual-after" src={visual.after_url} alt="After screenshot" />
+            </div>
+          </div>
+        )}
+        {mode === "difference" && (
+          <div className="visual-stage visual-difference-stage" style={stageStyle}>
+            {visual.diff_url ? (
+              <img className="visual-difference" src={visual.diff_url} alt="Difference overlay" />
+            ) : (
+              <>
+                <img className="visual-before" src={visual.before_url} alt="Before screenshot" />
+                <img className="visual-after visual-mix-difference" src={visual.after_url} alt="After screenshot" />
+              </>
+            )}
+            <span className="visual-label">Changed pixels</span>
+          </div>
+        )}
       </div>
       <input
         type="range"
@@ -69,13 +204,100 @@ function VisualDiffView({ visual }: { readonly visual: VisualDiff }) {
         value={position}
         className="visual-slider"
         aria-label="Before and after slider position"
+        aria-valuetext={position + "% after"}
         onInput={(event) => setPosition(Number(event.currentTarget.value))}
         onChange={(event) => setPosition(Number(event.target.value))}
       />
       <figcaption>
         Visual diff: {visual.pixel_delta_percent.toFixed(2)}% pixels changed ({visual.width}×{visual.height})
       </figcaption>
+      <div className="visual-legend">
+        <span><strong>{visual.changed_pixels.toLocaleString()}</strong> changed pixels</span>
+        <span><strong>{visual.total_pixels.toLocaleString()}</strong> total pixels</span>
+        <span>{visual.pixel_delta_percent.toFixed(2)}% delta</span>
+      </div>
     </figure>
+  );
+}
+
+function ScribeBriefingCard({ briefing }: { readonly briefing: Briefing }) {
+  return (
+    <section className="scribe-briefing" aria-label="Scribe review briefing">
+      <div className="scribe-briefing-head">
+        <div>
+          <p className="eyebrow">Scribe / structured summary</p>
+          <h2>{briefing.title}</h2>
+        </div>
+        <span className="status-pill done">Evidence cited</span>
+      </div>
+      <div className="scribe-briefing-grid">
+        <div>
+          <span className="field-label">What changed</span>
+          <p>{briefing.what_changed}</p>
+        </div>
+        <div>
+          <span className="field-label">Why / spec match</span>
+          <ul>
+            {briefing.why.map((item) => (
+              <li key={item.requirement_id}>
+                <code>{item.requirement_id}</code> {item.evidence}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <span className="field-label">Proof</span>
+          <ul>
+            {briefing.proof.map((check) => (
+              <li key={check.name}>
+                <span className={"status-dot " + (check.status === "pass" ? "online" : "offline")} />{" "}
+                {check.name} · exit {check.exit_code}
+                {check.check_id && (
+                  <>
+                    {" "}
+                    <a className="citation-link" href={"#check-" + check.check_id}>
+                      {check.check_id.slice(0, 8)}
+                    </a>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <span className="field-label">Risk &amp; uncertainty</span>
+          {briefing.risk.length === 0 && briefing.uncertainty.length === 0 ? (
+            <p>No caveats recorded by the Scribe.</p>
+          ) : (
+            <ul>
+              {briefing.risk.map((item) => <li key={item}>{item}</li>)}
+              {briefing.uncertainty.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          )}
+          <p className="scribe-rollback"><strong>Rollback:</strong> {briefing.rollback_note}</p>
+        </div>
+      </div>
+      {briefing.citations.length > 0 && (
+        <div className="scribe-citations" aria-label="Briefing citations">
+          {briefing.citations.map((citation) => (
+            <span key={citation.kind + ":" + citation.ref} className="citation-chip">
+              <span>{citation.kind}</span>
+              {citation.kind === "check" ? (
+                <a href={"#check-" + citation.ref}>{citation.ref.slice(0, 12)}</a>
+              ) : (
+                <a href={citation.kind === "audit" ? "#audit-timeline" : "#cockpit-top"}>
+                  {citation.kind === "audit" ? "#" + citation.ref : citation.ref.slice(0, 8)}
+                </a>
+              )}
+              <em>{citation.label}</em>
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="scribe-disclaimer">
+        Summary only. The raw diff, gate checks, and audit rows below remain the source of truth.
+      </p>
+    </section>
   );
 }
 
@@ -212,31 +434,240 @@ function SpecColumn({
   );
 }
 
+function tokenizeLine(text: string) {
+  const regex =
+    /(\/\/.*$|#.*$|"[^"]*"|'[^']*'|`[^`]*`|\b(?:const|let|var|function|return|class|def|import|from|if|else|for|while|async|await|export|interface|type|True|False|None)\b|\b\d+(?:\.\d+)?\b)/g;
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const token = match[0];
+    const className = token.startsWith("//") || token.startsWith("#")
+      ? "tok-comment"
+      : token.startsWith('"') || token.startsWith("'") || token.startsWith("`")
+        ? "tok-string"
+        : /^\d/.test(token)
+          ? "tok-number"
+          : "tok-keyword";
+    parts.push(<span key={key++} className={className}>{token}</span>);
+    last = match.index + token.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function CommentThread({
+  comments,
+  onResolve,
+  onReply,
+}: {
+  readonly comments: ReadonlyArray<ReviewComment>;
+  readonly onResolve: (commentId: string) => void;
+  readonly onReply: (comment: ReviewComment) => void;
+}) {
+  const roots = comments.filter((comment) => comment.parent_id === null);
+  if (roots.length === 0) return null;
+  return (
+    <div className="comment-thread" aria-label="Review comments">
+      {roots.map((root) => {
+        const replies = comments.filter((comment) => comment.parent_id === root.id);
+        return (
+          <div key={root.id} className={"comment-card" + (root.resolved_at ? " is-resolved" : "")}>
+            <div className="comment-head">
+              <strong>{root.author}</strong>
+              <span>{new Date(root.created_at).toLocaleString()}</span>
+              {root.resolved_at && <span className="status-pill done">Resolved</span>}
+            </div>
+            <p>{root.body}</p>
+            {replies.map((reply) => (
+              <div key={reply.id} className="comment-reply">
+                <strong>{reply.author}</strong>
+                <p>{reply.body}</p>
+              </div>
+            ))}
+            <div className="comment-actions">
+              {!root.resolved_at && (
+                <>
+                  <button type="button" className="mini-copy" onClick={() => onReply(root)}>
+                    Reply
+                  </button>
+                  <button type="button" className="mini-copy" onClick={() => onResolve(root.id)}>
+                    Resolve
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DiffLineRow({
+  line,
+  filePath,
+  ticketId,
+  comments,
+  onCommentsChange,
+}: {
+  readonly line: DiffLine;
+  readonly filePath: string;
+  readonly ticketId: string;
+  readonly comments: ReadonlyArray<ReviewComment>;
+  readonly onCommentsChange: (update: (current: ReviewComment[]) => ReviewComment[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<ReviewComment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lineNumber = line.kind === "del" ? line.oldLine : line.newLine ?? line.oldLine;
+  const side: "old" | "new" = line.kind === "del" ? "old" : "new";
+  const relevant = comments.filter(
+    (comment) => comment.file_path === filePath && comment.line === lineNumber && comment.side === side,
+  );
+  if (lineNumber === null) return null;
+
+  async function submit() {
+    const body = draft.trim();
+    if (!body) {
+      setError("Write a comment before sending.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const input: ReviewCommentInput = {
+        file_path: filePath,
+        line: lineNumber ?? 1,
+        side,
+        body,
+        ...(replyTo ? { parent_id: replyTo.id } : {}),
+      };
+      const created = await createReviewComment(ticketId, input);
+      onCommentsChange((current) => [...current, created]);
+      setDraft("");
+      setReplyTo(null);
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the comment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resolve(commentId: string) {
+    try {
+      const updated = await resolveReviewComment(ticketId, commentId);
+      onCommentsChange((current) =>
+        current.map((comment) => (comment.id === updated.id ? updated : comment)),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not resolve the comment.");
+    }
+  }
+
+  function startReply(comment: ReviewComment) {
+    setReplyTo(comment);
+    setOpen(true);
+  }
+
+  const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "meta" ? "\\" : " ";
+  return (
+    <>
+      <div className={`diff-row diff-row-${line.kind}`}>
+        <span className="diff-gutter" aria-hidden="true">{line.oldLine ?? ""}</span>
+        <span className="diff-gutter" aria-hidden="true">{line.newLine ?? ""}</span>
+        <span className="diff-sign" aria-hidden="true">{sign}</span>
+        <code className="diff-code">{tokenizeLine(line.text)}</code>
+        <button
+          type="button"
+          className="diff-line-copy"
+          aria-label={`Copy ${filePath} line ${lineNumber}`}
+          title="Copy line"
+          onClick={() => void copyText(line.text, "Line")}
+        >
+          <Copy size={11} />
+        </button>
+        <button
+          type="button"
+          className="diff-line-comment"
+          aria-label={`Comment on ${filePath} line ${lineNumber}`}
+          title="Comment on this line"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChatCircle size={12} />
+          {relevant.length > 0 && <span>{relevant.length}</span>}
+        </button>
+      </div>
+      {relevant.length > 0 && (
+        <div className="diff-comments">
+          <CommentThread comments={relevant} onResolve={(id) => void resolve(id)} onReply={startReply} />
+        </div>
+      )}
+      {open && (
+        <div className="diff-comment-composer">
+          {replyTo && <p className="settings-note">Replying to {replyTo.author}: {replyTo.body}</p>}
+          <label className="form-field">
+            <span>{replyTo ? "Reply" : "Comment"}</span>
+            <textarea
+              rows={2}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Leave a focused review comment…"
+              disabled={busy}
+            />
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="comment-composer-actions">
+            <button type="button" className="btn" onClick={() => { setOpen(false); setReplyTo(null); setError(null); }} disabled={busy}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
+              {busy ? "Saving…" : "Post comment"}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function DiffColumn({
+  ticketId,
   diffText,
   tamper,
 }: {
+  readonly ticketId: string;
   readonly diffText: string;
   readonly tamper: ReadonlyArray<TamperRow>;
 }) {
   const summary = useMemo(() => parseDiffSummary(diffText), [diffText]);
-  const seen = new Set<string>();
-  const renderedLines = (diffText || "(no diff recorded yet)").split("\n").map((line, index) => {
-    const file = fileFromDiffLine(line);
-    let anchorId: string | undefined;
-    if (file !== null && !seen.has(file)) {
-      seen.add(file);
-      anchorId = "diff-file-" + slugForPath(file);
-    }
-    const className = line.startsWith("+")
-      ? "diff-line diff-line-add"
-      : line.startsWith("-")
-        ? "diff-line diff-line-del"
-        : line.startsWith("@@")
-          ? "diff-line diff-line-hunk"
-          : "diff-line";
-    return { line, index, className, anchorId };
-  });
+  const files = useMemo(() => parseDiff(diffText), [diffText]);
+  const [collapsed, setCollapsed] = useState<ReadonlyArray<string>>([]);
+  const [wrap, setWrap] = useState(true);
+  const [comments, setComments] = useState<ReviewComment[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchReviewComments(ticketId)
+      .then((rows) => { if (active) setComments(rows); })
+      .catch(() => { if (active) setComments([]); });
+    return () => { active = false; };
+  }, [ticketId]);
+
+  const openComments = comments.filter((comment) => comment.parent_id === null && comment.resolved_at === null).length;
+
+  function toggleFile(path: string) {
+    setCollapsed((current) =>
+      current.includes(path) ? current.filter((item) => item !== path) : [...current, path],
+    );
+  }
+
   return (
     <article className="column diff">
       <div className="column-heading">
@@ -257,6 +688,17 @@ function DiffColumn({
             <span className="diff-stat-del">-{summary.removed}</span>
             <span>{summary.totalLines} changed lines</span>
           </div>
+          <div className="diff-toolbar">
+            <button
+              type="button"
+              className="mini-copy"
+              aria-pressed={wrap}
+              onClick={() => setWrap((value) => !value)}
+            >
+              {wrap ? "Wrap lines" : "No wrap"}
+            </button>
+            <span className="diff-toolbar-note">{files.length} files parsed from the unified diff</span>
+          </div>
           <nav className="diff-files" aria-label="Diff files">
             {summary.files.map((file) => (
               <a key={file.path} className="diff-file-link" href={"#diff-file-" + slugForPath(file.path)}>
@@ -267,13 +709,71 @@ function DiffColumn({
           </nav>
         </>
       )}
-      <div className="diff-text" role="region" aria-label="Patch diff">
-        {renderedLines.map(({ line, index, className, anchorId }) => (
-          <span key={`${index}-${line.slice(0, 8)}`} id={anchorId} className={className}>
-            {line}
-            {"\n"}
-          </span>
-        ))}
+      <div
+        className={"diff-text rich-diff" + (wrap ? " is-wrapped" : "")}
+        role="region"
+        aria-label="Patch diff"
+      >
+        <div className="review-comments-summary" aria-label="Review comments summary">
+          <strong>Review comments</strong>
+          <span>{comments.length} total · {openComments} open</span>
+        </div>
+        {files.length === 0 && (
+          <p className="loading-state">(no diff recorded yet)</p>
+        )}
+        {files.map((file) => {
+          const isCollapsed = collapsed.includes(file.path);
+          return (
+            <section
+              key={file.path}
+              id={"diff-file-" + slugForPath(file.path)}
+              className="diff-file-section"
+            >
+              <header className="diff-file-head">
+                <button
+                  type="button"
+                  className="diff-collapse"
+                  aria-expanded={!isCollapsed}
+                  aria-label={(isCollapsed ? "Expand " : "Collapse ") + file.path}
+                  onClick={() => toggleFile(file.path)}
+                >
+                  {isCollapsed ? <CaretRight size={14} /> : <CaretDown size={14} />}
+                </button>
+                <code>{file.path}</code>
+                <span className="diff-file-stats">
+                  <span className="diff-stat-add">+{file.added}</span>{" "}
+                  <span className="diff-stat-del">-{file.removed}</span>
+                </span>
+                <button
+                  type="button"
+                  className="mini-copy"
+                  aria-label={"Copy path " + file.path}
+                  onClick={() => void copyText(file.path, "File path")}
+                >
+                  <Copy size={11} /> Path
+                </button>
+              </header>
+              {!isCollapsed && file.hunks.map((hunk) => (
+                <div key={hunk.header} className="diff-hunk">
+                  <div className="diff-hunk-head">{hunk.header}</div>
+                  {hunk.lines.map((line, index) => (
+                    <DiffLineRow
+                      key={`${file.path}-${hunk.header}-${index}`}
+                      line={line}
+                      filePath={file.path}
+                      ticketId={ticketId}
+                      comments={comments}
+                      onCommentsChange={setComments}
+                    />
+                  ))}
+                </div>
+              ))}
+              {!isCollapsed && file.hunks.length === 0 && (
+                <p className="diff-binary-note">No hunks recorded for this file.</p>
+              )}
+            </section>
+          );
+        })}
       </div>
     </article>
   );
@@ -289,6 +789,9 @@ function EvidenceColumn({
   busy,
   onAction,
   onOpenEvidence,
+  onDownloadEvidence,
+  onCopyLink,
+  exportAvailable,
 }: {
   readonly ticketId: string;
   readonly ticket: TicketDetail;
@@ -299,6 +802,9 @@ function EvidenceColumn({
   readonly busy: boolean;
   readonly onAction: (action: CockpitAction) => void;
   readonly onOpenEvidence: () => void;
+  readonly onDownloadEvidence: () => void;
+  readonly onCopyLink: () => void;
+  readonly exportAvailable: boolean;
 }) {
   return (
     <article className="column evidence">
@@ -320,7 +826,7 @@ function EvidenceColumn({
       </ul>
       <ul className="gate-checks">
         {checks.map((check) => (
-          <li key={check.id} className={`gate-check-${check.status}`}>
+          <li key={check.id} id={`check-${check.id}`} className={`gate-check-${check.status}`}>
             <span className="gate-check-icon">{statusIcon(check.status)}</span>
             <span>
               {check.name}: {check.status} (exit {check.exit_code ?? "n/a"})
@@ -333,7 +839,22 @@ function EvidenceColumn({
         <button type="button" className="btn" onClick={onOpenEvidence}>
           <MagnifyingGlass size={14} /> Open evidence drawer
         </button>
+        <button type="button" className="btn" onClick={onCopyLink}>
+          <Copy size={14} /> Copy link
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onDownloadEvidence}
+          disabled={!exportAvailable}
+          title={exportAvailable ? "Download a redacted evidence packet" : "No gate checks recorded yet"}
+        >
+          <ArrowSquareOut size={14} /> Download evidence
+        </button>
       </div>
+      {!exportAvailable && (
+        <p className="settings-note">Evidence export is available once at least one gate check is recorded.</p>
+      )}
       {actions.length > 0 ? (
         <div className="decision-bar">
           {actions.map((action) => (
@@ -578,6 +1099,12 @@ function AuditTimeline({ rows }: { readonly rows: ReadonlyArray<AuditRow> }) {
           </button>
           {expanded === row.seq && (
             <div className="audit-detail">
+              {typeof row.payload?.reason === "string" && row.payload.reason.trim() && (
+                <>
+                  <span className="field-label">Reason / note</span>
+                  <p className="audit-reason">{row.payload.reason}</p>
+                </>
+              )}
               <span className="field-label">Row hash</span>
               <code>{row.row_hash}</code>
               <button type="button" className="mini-copy" onClick={() => void copyText(row.row_hash, "Row hash")}>
@@ -603,6 +1130,8 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
   const [conflict, setConflict] = useState<string | null>(null);
   const [lastAuditSeq, setLastAuditSeq] = useState<number | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<"spec" | "diff" | "evidence">("spec");
   const [view, setView] = useState<"review" | "audit">(() =>
     new URLSearchParams(window.location.search).get("tab") === "audit" ? "audit" : "review",
   );
@@ -614,11 +1143,13 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
     Promise.all([
       fetchCockpit(ticketId),
       fetchLegalMoves(ticketId, "human").catch(() => null),
+      fetchBriefing(ticketId).catch(() => null),
     ])
-      .then(([payload, legal]) => {
+      .then(([payload, legal, briefingPayload]) => {
         if (!active) return;
         setData(payload);
         setMoves(legal?.moves ?? []);
+        setBriefing(briefingPayload);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : "Could not load this case");
@@ -641,6 +1172,45 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
     const passing = checks.filter((check) => check.status === "pass").length;
     return { passing, total: checks.length };
   }, [checks]);
+  const diffSummary = useMemo(() => parseDiffSummary(data?.diff ?? ""), [data?.diff]);
+  const signoff = useMemo(
+    () => [
+      { label: "Spec recorded and matches the ticket", ok: (data?.spec ?? null) !== null },
+      { label: "Machine checks are recorded and green", ok: checks.length > 0 && checks.every((check) => check.status === "pass") },
+      { label: "No tamper evidence is open", ok: (data?.tamper ?? []).length === 0 },
+      {
+        label: "Diff is inside the declared appetite",
+        ok: ticket?.max_diff_lines ? diffSummary.totalLines <= ticket.max_diff_lines : true,
+      },
+      { label: "A human owns the merge decision", ok: true },
+    ],
+    [checks, data?.spec, data?.tamper, diffSummary.totalLines, ticket?.max_diff_lines],
+  );
+
+  function downloadEvidence() {
+    if (!ticket) return;
+    const packet = buildEvidencePacket({
+      ticket,
+      spec: data?.spec ?? null,
+      diffSummary,
+      checks,
+      audit,
+      stages: data?.stages ?? [],
+    });
+    const text = redactEvidence(JSON.stringify(packet, null, 2));
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `evidence-${ticket.id.slice(0, 8)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Evidence packet downloaded.");
+  }
+
+  function copyLink() {
+    void copyText(window.location.href, "Ticket link");
+  }
 
   async function transition(to: string, reason: string) {
     setBusy(true);
@@ -695,7 +1265,7 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
 
   return (
     <div className="page-view">
-      <header className="cockpit-header">
+      <header id="cockpit-top" className="cockpit-header">
         <div>
           <a className="back-link" href="/">
             <ArrowLeft size={15} /> Studio Floor
@@ -736,7 +1306,9 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
         </div>
       </header>
 
-      <motion.div className="proof-rail" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+      {briefing !== null && <ScribeBriefingCard briefing={briefing} />}
+
+      <div className="proof-rail">
         {checks.length === 0 ? (
           <div className="proof-node proof-node-pending">
             <span className="proof-line" />
@@ -756,7 +1328,7 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
             </div>
           ))
         )}
-      </motion.div>
+      </div>
 
       <div className="cockpit-tabbar" role="tablist" aria-label="Cockpit views">
         <button
@@ -787,9 +1359,24 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
       )}
 
       {view === "review" ? (
-        <section className="cockpit" aria-label="Spec to PR review">
+        <>
+        <div className="mobile-cockpit-tabs" role="tablist" aria-label="Cockpit columns">
+          {(["spec", "diff", "evidence"] as const).map((panel) => (
+            <button
+              key={panel}
+              type="button"
+              role="tab"
+              aria-selected={mobilePanel === panel}
+              className={mobilePanel === panel ? "is-active" : undefined}
+              onClick={() => setMobilePanel(panel)}
+            >
+              {panel === "spec" ? "Spec" : panel === "diff" ? "Diff" : "Evidence"}
+            </button>
+          ))}
+        </div>
+        <section className={`cockpit mobile-panel-${mobilePanel}`} aria-label="Spec to PR review">
           <SpecColumn ticket={ticket} spec={data?.spec ?? null} />
-          <DiffColumn diffText={data?.diff ?? ""} tamper={data?.tamper ?? []} />
+          <DiffColumn ticketId={ticketId} diffText={data?.diff ?? ""} tamper={data?.tamper ?? []} />
           <EvidenceColumn
             ticketId={ticketId}
             ticket={ticket}
@@ -800,10 +1387,14 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
             busy={busy}
             onAction={(next) => { setDecisionError(null); setAction(next); }}
             onOpenEvidence={() => setEvidenceOpen(true)}
+            onDownloadEvidence={downloadEvidence}
+            onCopyLink={copyLink}
+            exportAvailable={checks.length > 0}
           />
         </section>
+        </>
       ) : (
-        <section className="cockpit-audit panel" aria-label="Ticket audit timeline">
+        <section id="audit-timeline" className="cockpit-audit panel" aria-label="Ticket audit timeline">
           <div className="section-heading">
             <div>
               <span className="column-kicker">Ledger / immutable history</span>
@@ -822,6 +1413,7 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
         maxCost={ticket.max_cost_usd}
         checks={checks}
         tamperLines={(data?.tamper ?? []).flatMap((row) => tamperEvidence(row))}
+        signoff={signoff}
         busy={busy}
         error={decisionError}
         onClose={() => { if (!busy) { setAction(null); setDecisionError(null); } }}

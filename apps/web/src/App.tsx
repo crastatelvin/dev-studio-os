@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   ChartLineUp,
   Command as CommandIcon,
@@ -23,12 +22,16 @@ import { WorkspaceMenu } from "./components/WorkspaceMenu";
 import { StaleBanner } from "./components/States";
 import { Board } from "./screens/Board";
 import { Cockpit } from "./screens/Cockpit";
-import { Inbox } from "./screens/Inbox";
-import { Team } from "./screens/Team";
-import { Metrics } from "./screens/Metrics";
-import { Repositories } from "./screens/Repositories";
-import { Settings } from "./screens/Settings";
-import { Onboarding } from "./screens/Onboarding";
+const Inbox = lazy(() => import("./screens/Inbox").then((module) => ({ default: module.Inbox })));
+const Team = lazy(() => import("./screens/Team").then((module) => ({ default: module.Team })));
+const Metrics = lazy(() => import("./screens/Metrics").then((module) => ({ default: module.Metrics })));
+const Repositories = lazy(() =>
+  import("./screens/Repositories").then((module) => ({ default: module.Repositories })),
+);
+const Settings = lazy(() => import("./screens/Settings").then((module) => ({ default: module.Settings })));
+const Onboarding = lazy(() =>
+  import("./screens/Onboarding").then((module) => ({ default: module.Onboarding })),
+);
 import { ANONYMOUS_ME, can, fetchMe, type Me } from "./lib/me";
 import { fetchRepositories, type Repository } from "./lib/repos";
 import { fetchHealth, fetchStudioState, fetchWsTicket, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
@@ -87,10 +90,12 @@ export function App() {
   const [haltBusy, setHaltBusy] = useState(false);
   const [haltError, setHaltError] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navigate = useCallback((next: Route) => {
     window.history.pushState({}, "", routePath(next));
     setRoute(next);
+    setMobileMenuOpen(false);
   }, []);
 
   const refreshInbox = useCallback(() => {
@@ -399,10 +404,18 @@ export function App() {
   const operatorSub = me.authenticated ? (me.roles.includes("admin") ? "Human operator" : "Human reviewer") : "Read-only viewer";
 
   return (
-    <div className={`app-shell${collapsed ? " is-collapsed" : ""}`}>
+    <div className={`app-shell${collapsed ? " is-collapsed" : ""}${mobileMenuOpen ? " is-mobile-menu-open" : ""}`}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="mobile-menu-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
       <aside className="sidebar" aria-label="Studio navigation">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -435,6 +448,7 @@ export function App() {
                 aria-current={active ? "page" : undefined}
                 onClick={(event) => {
                   event.preventDefault();
+                  setMobileMenuOpen(false);
                   navigate({ name: item.name });
                 }}
               >
@@ -475,8 +489,14 @@ export function App() {
             <button
               type="button"
               className="icon-button collapse-button"
-              onClick={() => setPreference("sidebarCollapsed", !preferences.sidebarCollapsed)}
-              aria-label="Toggle navigation"
+              onClick={() => {
+                if (window.matchMedia("(max-width: 960px)").matches) {
+                  setMobileMenuOpen((value) => !value);
+                } else {
+                  setPreference("sidebarCollapsed", !preferences.sidebarCollapsed);
+                }
+              }}
+              aria-label={mobileMenuOpen ? "Close navigation" : "Toggle navigation"}
               aria-pressed={collapsed}
             >
               <SidebarSimple size={18} />
@@ -498,6 +518,8 @@ export function App() {
               authenticated={me.authenticated}
               onOpen={openHref}
               onRequireAuth={() => setAuthOpen(true)}
+              showNeedsYou={preferences.notifyNeedsYou}
+              showSystem={preferences.notifySystem}
             />
             <button type="button" className="cmd-trigger" onClick={() => setQuickJumpOpen(true)}>
               <MagnifyingGlass size={16} />
@@ -544,12 +566,15 @@ export function App() {
               </div>
             )}
           </div>
-          <motion.div
-            key={route.name === "cockpit" ? route.ticketId : route.name}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          >
+          <div className="route-enter" key={route.name === "cockpit" ? route.ticketId : route.name}>
+            <Suspense
+              fallback={
+                <div className="page-view">
+                  <div className="skeleton skeleton-title" />
+                  <div className="skeleton skeleton-wide" />
+                </div>
+              }
+            >
             {route.name === "board" && (
               <Board
                 onOpenCockpit={(ticketId) => navigate({ name: "cockpit", ticketId })}
@@ -597,7 +622,8 @@ export function App() {
                 onOpenTeam={() => navigate({ name: "team" })}
               />
             )}
-          </motion.div>
+            </Suspense>
+          </div>
         </main>
 
         <nav className="mobile-nav" aria-label="Mobile navigation">

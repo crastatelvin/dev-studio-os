@@ -83,3 +83,91 @@ export function tamperSealPair(context: Record<string, unknown>): { expected: st
     actual: typeof actual === "string" ? actual : null,
   };
 }
+
+
+export type DiffLineKind = "add" | "del" | "context" | "meta";
+
+export interface DiffLine {
+  readonly kind: DiffLineKind;
+  readonly text: string;
+  readonly oldLine: number | null;
+  readonly newLine: number | null;
+}
+
+export interface DiffHunk {
+  readonly header: string;
+  readonly oldStart: number;
+  readonly oldCount: number;
+  readonly newStart: number;
+  readonly newCount: number;
+  lines: DiffLine[];
+}
+
+export interface DiffFile {
+  readonly path: string;
+  added: number;
+  removed: number;
+  readonly hunks: DiffHunk[];
+}
+
+/** Parse a unified diff into files, hunks, and old/new line numbers. */
+export function parseDiff(diffText: string): DiffFile[] {
+  const files: DiffFile[] = [];
+  let currentFile: DiffFile | null = null;
+  let currentHunk: DiffHunk | null = null;
+  let oldLine = 1;
+  let newLine = 1;
+
+  for (const raw of diffText.split("\n")) {
+    if (raw === "") continue;
+    if (raw.startsWith("diff --git ")) {
+      const match = /^diff --git a\/.+ b\/(.+)$/.exec(raw);
+      if (match?.[1]) {
+        currentFile = { path: match[1], added: 0, removed: 0, hunks: [] };
+        files.push(currentFile);
+        currentHunk = null;
+      }
+      continue;
+    }
+    if (raw.startsWith("+++ ")) {
+      const match = /^\+\+\+ b\/(.+)$/.exec(raw);
+      if (match?.[1] && (!currentFile || currentFile.path !== match[1])) {
+        currentFile = { path: match[1], added: 0, removed: 0, hunks: [] };
+        files.push(currentFile);
+        currentHunk = null;
+      }
+      continue;
+    }
+    if (raw.startsWith("--- ")) continue;
+    if (raw.startsWith("@@")) {
+      const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(raw);
+      if (currentFile) {
+        oldLine = Number(match?.[1] ?? 1);
+        newLine = Number(match?.[3] ?? 1);
+        currentHunk = {
+          header: raw,
+          oldStart: oldLine,
+          oldCount: Number(match?.[2] ?? 1),
+          newStart: newLine,
+          newCount: Number(match?.[4] ?? 1),
+          lines: [],
+        };
+        currentFile.hunks.push(currentHunk);
+      }
+      continue;
+    }
+    if (!currentFile || !currentHunk) continue;
+    if (raw.startsWith("+")) {
+      currentHunk.lines.push({ kind: "add", text: raw.slice(1), oldLine: null, newLine: newLine++ });
+      currentFile.added += 1;
+    } else if (raw.startsWith("-")) {
+      currentHunk.lines.push({ kind: "del", text: raw.slice(1), oldLine: oldLine++, newLine: null });
+      currentFile.removed += 1;
+    } else if (raw.startsWith(" ")) {
+      currentHunk.lines.push({ kind: "context", text: raw.slice(1), oldLine: oldLine++, newLine: newLine++ });
+    } else if (raw.startsWith("\\")) {
+      currentHunk.lines.push({ kind: "meta", text: raw, oldLine: null, newLine: null });
+    }
+  }
+  return files;
+}

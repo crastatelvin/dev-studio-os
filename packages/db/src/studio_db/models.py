@@ -648,3 +648,28 @@ class QueueJob(Base, TimestampMixin):
         Index("ix_queue_jobs_claim", "status", "available_at", "created_at"),
         Index("ix_queue_jobs_ticket", "ticket_id"),
     )
+
+
+class ReviewComment(Base, TimestampMixin):
+    """One inline review comment anchored to a diff line."""
+
+    __tablename__ = "review_comments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    ticket_id: Mapped[str] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    file_path: Mapped[str] = mapped_column(Text, nullable=False)
+    line: Mapped[int] = mapped_column(Integer, nullable=False)
+    side: Mapped[str] = mapped_column(String(8), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    author: Mapped[str] = mapped_column(String(200), nullable=False)
+    resolved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("review_comments.id"))
+
+    __table_args__ = (
+        CheckConstraint("line >= 1", name="comment_line_positive"),
+        CheckConstraint("side IN ('old', 'new')", name="comment_side_valid"),
+        CheckConstraint("length(body) > 0", name="comment_body_nonempty"),
+        Index("ix_review_comments_ticket", "ticket_id", "file_path", "line"),
+    )

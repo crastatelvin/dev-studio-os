@@ -152,6 +152,44 @@ export const TEAM = {
   ],
 };
 
+export const BRIEFING = {
+  available: true,
+  stage_run_id: "stage-scribe",
+  title: "Pagination helper with sealed acceptance proof",
+  summary: "Computed the last page without an off-by-one error.",
+  what_changed: "Computed the last page without an off-by-one error. (1 files, +1 -1).",
+  why: [
+    { requirement_id: "REQ-1", satisfied: true, evidence: "Acceptance check proves page size two returns one row." },
+  ],
+  proof: [
+    { name: "pytest-acceptance", status: "pass", exit_code: 0, check_id: "check-1", log_sha: "abc1234" },
+    { name: "ruff", status: "pass", exit_code: 0, check_id: "check-2", log_sha: "def5678" },
+  ],
+  risk: ["Needs a follow-up for zero page size."],
+  uncertainty: [],
+  rollback_note: "Revert the single commit; no schema or data change.",
+  citations: [
+    { kind: "check", ref: "check-1", label: "pytest-acceptance exit 0" },
+    { kind: "audit", ref: "42", label: "review.requested" },
+  ],
+  created_at: "2026-12-31T12:05:00Z",
+};
+
+export const REVIEW_COMMENTS = [
+  {
+    id: "comment-1",
+    ticket_id: "ticket-1",
+    file_path: "src/pager.py",
+    line: 1,
+    side: "new",
+    body: "Please confirm the zero-page behavior.",
+    author: "human",
+    resolved_at: null,
+    parent_id: null,
+    created_at: "2026-12-31T12:04:00Z",
+  },
+];
+
 export const VISUAL_DIFF = {
   id: "vd-1",
   ticket_id: "ticket-1",
@@ -509,6 +547,7 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
   let haltReason: string | null = halted ? "Cost review" : null;
   const repoList = options.emptyRepos ? [] : REPOSITORIES;
   let notificationItems = NOTIFICATIONS.map((item) => ({ ...item }));
+  let reviewComments = REVIEW_COMMENTS.map((item) => ({ ...item }));
   const studioState = () => ({
     halted,
     reason: halted ? haltReason : null,
@@ -627,8 +666,37 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
     if (path.startsWith("/api/v1/audit/") && path !== "/api/v1/audit/verify") {
       return json([
         { seq: 11, event: "ticket.transitioned", actor: "human", ticket_id: "ticket-1", row_hash: "a".repeat(64), ts: "2026-12-31T12:00:00Z" },
-        { seq: 12, event: "review.requested", actor: "architect", ticket_id: "ticket-1", row_hash: "b".repeat(64), ts: "2026-12-31T12:01:00Z" },
+        { seq: 12, event: "review.requested", actor: "architect", ticket_id: "ticket-1", row_hash: "b".repeat(64), ts: "2026-12-31T12:01:00Z", payload: { reason: "Please cover the zero-page edge case." } },
       ]);
+    }
+    if (path === "/api/v1/tickets/ticket-1/briefing") return json(BRIEFING);
+    if (path === "/api/v1/tickets/ticket-1/comments") {
+      if (route.request().method() === "POST") {
+        if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+        const created = {
+          id: "comment-new",
+          ticket_id: "ticket-1",
+          file_path: String(body.file_path ?? "src/pager.py"),
+          line: Number(body.line ?? 1),
+          side: body.side === "old" ? "old" : "new",
+          body: String(body.body ?? ""),
+          author: "human",
+          resolved_at: null,
+          parent_id: body.parent_id ?? null,
+          created_at: "2026-12-31T12:06:00Z",
+        };
+        reviewComments = [...reviewComments, created];
+        return json(created, 201);
+      }
+      return json(reviewComments);
+    }
+    if (path.startsWith("/api/v1/tickets/ticket-1/comments/") && path.endsWith("/resolve")) {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      const commentId = decodeURIComponent(path.split("/")[6] ?? "");
+      reviewComments = reviewComments.map((comment) =>
+        comment.id === commentId ? { ...comment, resolved_at: "2026-12-31T12:07:00Z" } : comment,
+      );
+      return json(reviewComments.find((comment) => comment.id === commentId) ?? reviewComments[0]);
     }
     if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
     if (path === "/api/v1/tickets/ticket-1/spec") return json(SPEC);

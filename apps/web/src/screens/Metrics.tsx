@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { motion } from "motion/react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -117,12 +116,7 @@ function MetricCard({
   readonly tone?: "neutral" | "copper" | "good" | "danger";
 }) {
   return (
-    <motion.div
-      className={`metric-card tone-${tone}`}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-    >
+    <div className={`metric-card tone-${tone}`}>
       <span className="metric-icon">{icon}</span>
       <span className="metric-label">{label}</span>
       <strong className="metric-value">{value}</strong>
@@ -132,7 +126,7 @@ function MetricCard({
           {source.label} <ArrowUpRight size={11} />
         </a>
       )}
-    </motion.div>
+    </div>
   );
 }
 
@@ -598,13 +592,8 @@ export function Metrics() {
                 <p className="loading-state">No tickets yet.</p>
               ) : (
                 <ul className="distribution-list">
-                  {distribution.map(([status, count], index) => (
-                    <motion.li
-                      key={status}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.035, duration: 0.2 }}
-                    >
+                  {distribution.map(([status, count]) => (
+                    <li key={status}>
                       <div className="distribution-row">
                         <span className="distribution-label">{statusLabel(status)}</span>
                         <span className="distribution-count">{count}</span>
@@ -612,7 +601,7 @@ export function Metrics() {
                       <div className="distribution-track">
                         <span style={{ width: `${(count / total) * 100}%` }} />
                       </div>
-                    </motion.li>
+                    </li>
                   ))}
                 </ul>
               )}

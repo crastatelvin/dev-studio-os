@@ -25,6 +25,7 @@ from studio_api import __version__
 from studio_api.deps import require_human_auth
 from studio_api.hub import EventHub
 from studio_api.routes.audit import router as audit_router
+from studio_api.routes.comments import router as comments_router
 from studio_api.routes.escalations import router as escalations_router
 from studio_api.routes.evals import router as evals_router
 from studio_api.routes.health import router as health_router
@@ -139,6 +140,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(studio_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)
+    app.include_router(comments_router)
     app.include_router(audit_router)
     app.include_router(repositories_router)
     app.include_router(escalations_router)
@@ -160,6 +162,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         studio_router,
         tickets_router,
         stages_router,
+        comments_router,
         audit_router,
         repositories_router,
         escalations_router,

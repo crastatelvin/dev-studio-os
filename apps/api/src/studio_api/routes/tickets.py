@@ -8,16 +8,21 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Header, Query, Request, Response, status
 from sqlalchemy import func, or_, select
 from studio_core.enums import Lane, RiskTier, Role, StageOutcome, TicketState
-from studio_core.errors import NotFoundError
+from studio_core.errors import NotFoundError, StudioError
 from studio_db.blobstore import BlobStore
-from studio_db.models import Repository, StageRun, Ticket
+from studio_db.models import AuditLog, CheckResult, Repository, StageRun, Ticket
 from studio_employees.schemas import SpecContract
+from studio_employees.scribe import parse_packet
 from studio_employees.spec_guard import classify
 from studio_orchestrator.tickets import TicketService
 from studio_workspace.worktree import WorktreeManager
 
 from studio_api.deps import HumanDep, SessionDep, SettingsDep
 from studio_api.schemas import (
+    BriefingCheckOut,
+    BriefingCitationOut,
+    BriefingOut,
+    BriefingSpecItemOut,
     LegalMovesOut,
     TicketCreate,
     TicketOut,
@@ -161,6 +166,93 @@ async def get_ticket_spec(
     if not isinstance(contract, SpecContract):
         raise NotFoundError(f"ticket {ticket_id} has no recorded spec")
     return contract.model_dump(mode="json")
+
+
+@router.get("/{ticket_id}/briefing", response_model=BriefingOut)
+async def get_ticket_briefing(ticket_id: str, session: SessionDep, cfg: SettingsDep) -> BriefingOut:
+    """Structured Scribe briefing with citations to real check and audit rows."""
+    await TicketService(session).get(ticket_id)
+    run = await session.scalar(
+        select(StageRun)
+        .where(
+            StageRun.ticket_id == ticket_id,
+            StageRun.role == Role.SCRIBE.value,
+            StageRun.outcome == StageOutcome.OK.value,
+        )
+        .order_by(StageRun.created_at.desc(), StageRun.id.desc())
+        .limit(1)
+    )
+    if run is None or run.response_blob is None:
+        return BriefingOut(available=False)
+    try:
+        text = await BlobStore(cfg.blob_dir).get_text(session, run.response_blob)
+        packet = parse_packet(text)
+    except (StudioError, OSError, ValueError):
+        return BriefingOut(available=False)
+
+    check_names = [item.name for item in packet.checks]
+    check_rows = (
+        await session.scalars(
+            select(CheckResult)
+            .where(CheckResult.ticket_id == ticket_id, CheckResult.name.in_(check_names))
+            .order_by(CheckResult.created_at.desc())
+        )
+    ).all()
+    check_ids: dict[str, str] = {}
+    for row in check_rows:
+        check_ids.setdefault(row.name, row.id)
+    audit_rows = (
+        await session.scalars(
+            select(AuditLog)
+            .where(AuditLog.ticket_id == ticket_id)
+            .order_by(AuditLog.seq.desc())
+            .limit(5)
+        )
+    ).all()
+    citations = [
+        BriefingCitationOut(
+            kind="check",
+            ref=check_ids.get(item.name, item.name),
+            label=f"{item.name} exit {item.exit_code}",
+        )
+        for item in packet.checks
+    ]
+    citations.extend(
+        BriefingCitationOut(kind="audit", ref=str(row.seq), label=row.event) for row in audit_rows
+    )
+    return BriefingOut(
+        available=True,
+        stage_run_id=run.id,
+        title=packet.title,
+        summary=packet.summary,
+        what_changed=(
+            f"{packet.summary} ({packet.diff_stats.files_changed} files, "
+            f"+{packet.diff_stats.insertions} -{packet.diff_stats.deletions})."
+        ),
+        why=[
+            BriefingSpecItemOut(
+                requirement_id=item.requirement_id,
+                satisfied=item.satisfied,
+                evidence=item.evidence,
+            )
+            for item in packet.spec_checklist
+        ],
+        proof=[
+            BriefingCheckOut(
+                name=item.name,
+                status=str(item.status),
+                exit_code=item.exit_code,
+                check_id=check_ids.get(item.name),
+                log_sha=item.log_sha,
+            )
+            for item in packet.checks
+        ],
+        risk=list(packet.risk_caveats),
+        uncertainty=[],
+        rollback_note=packet.rollback_note,
+        citations=citations,
+        created_at=run.created_at,
+    )
 
 
 @router.get("/{ticket_id}/diff")

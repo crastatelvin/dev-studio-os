@@ -28,10 +28,14 @@ export function NotificationCentre({
   authenticated,
   onOpen,
   onRequireAuth,
+  showNeedsYou,
+  showSystem,
 }: {
   readonly authenticated: boolean;
   readonly onOpen: (href: string) => void;
   readonly onRequireAuth: () => void;
+  readonly showNeedsYou: boolean;
+  readonly showSystem: boolean;
 }) {
   const [items, setItems] = useState<ReadonlyArray<NotificationItem>>([]);
   const [unread, setUnread] = useState(0);
@@ -40,6 +44,13 @@ export function NotificationCentre({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const visibleItems = items.filter(
+    (item) =>
+      item.category === "studio_activity" ||
+      (item.category === "needs_you" && showNeedsYou) ||
+      (item.category === "system" && showSystem),
+  );
+  const visibleUnread = visibleItems.filter((item) => !item.read).length;
 
   const load = useCallback(() => {
     fetchNotifications()
@@ -145,12 +156,14 @@ export function NotificationCentre({
         type="button"
         className="icon-button notification-bell"
         onClick={toggle}
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+        aria-label={visibleUnread > 0 ? `Notifications, ${visibleUnread} unread` : "Notifications"}
         aria-expanded={open}
         aria-haspopup="dialog"
       >
         <Bell size={18} weight={unread > 0 ? "fill" : "regular"} />
-        {unread > 0 && <span className="notification-count">{unread > 99 ? "99+" : unread}</span>}
+        {visibleUnread > 0 && (
+          <span className="notification-count">{visibleUnread > 99 ? "99+" : visibleUnread}</span>
+        )}
       </button>
       {open &&
         createPortal(
@@ -189,7 +202,7 @@ export function NotificationCentre({
                 </p>
               )}
               {loading && <p className="loading-state">Checking the studio signals…</p>}
-              {!loading && items.length === 0 && (
+              {!loading && visibleItems.length === 0 && (
                 <div className="notification-empty">
                   <BellSlash size={24} />
                   <p>You&apos;re all caught up.</p>
@@ -197,9 +210,9 @@ export function NotificationCentre({
                 </div>
               )}
               {!loading &&
-                items.length > 0 &&
+                visibleItems.length > 0 &&
                 GROUPS.map((group) => {
-                  const rows = items.filter((item) => item.category === group.key);
+                  const rows = visibleItems.filter((item) => item.category === group.key);
                   if (rows.length === 0) return null;
                   return (
                     <div key={group.key} className="notification-group">

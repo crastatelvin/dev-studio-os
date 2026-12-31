@@ -7,6 +7,7 @@ export interface AuditRow {
   readonly ticket_id: string | null;
   readonly row_hash: string;
   readonly ts: string;
+  readonly payload?: Record<string, unknown>;
 }
 
 export interface AuditExplorerRow extends AuditRow {

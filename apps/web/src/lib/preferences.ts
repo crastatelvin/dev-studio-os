@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Density = "comfortable" | "compact";
 export type MotionPreference = "system" | "reduced";
+export type ThemePreference = "obsidian" | "parchment";
+export type TransparencyPreference = "standard" | "solid";
 
 export interface Preferences {
   readonly sidebarCollapsed: boolean;
   readonly density: Density;
   readonly motion: MotionPreference;
+  readonly theme: ThemePreference;
+  readonly transparency: TransparencyPreference;
+  readonly notifyNeedsYou: boolean;
+  readonly notifySystem: boolean;
   readonly lastRepoId: string | null;
 }
 
@@ -14,6 +20,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sidebarCollapsed: false,
   density: "comfortable",
   motion: "system",
+  theme: "obsidian",
+  transparency: "standard",
+  notifyNeedsYou: true,
+  notifySystem: true,
   lastRepoId: null,
 };
 
@@ -26,6 +36,10 @@ function normalize(raw: unknown): Preferences {
     sidebarCollapsed: record.sidebarCollapsed === true,
     density: record.density === "compact" ? "compact" : "comfortable",
     motion: record.motion === "reduced" ? "reduced" : "system",
+    theme: record.theme === "parchment" ? "parchment" : "obsidian",
+    transparency: record.transparency === "solid" ? "solid" : "standard",
+    notifyNeedsYou: record.notifyNeedsYou !== false,
+    notifySystem: record.notifySystem !== false,
     lastRepoId: typeof record.lastRepoId === "string" && record.lastRepoId ? record.lastRepoId : null,
   };
 }
@@ -52,6 +66,8 @@ export function applyPreferences(preferences: Preferences): void {
   const root = document.documentElement;
   root.dataset.density = preferences.density;
   root.dataset.motion = preferences.motion;
+  root.dataset.theme = preferences.theme;
+  root.dataset.transparency = preferences.transparency;
 }
 
 export function usePreferences(): {

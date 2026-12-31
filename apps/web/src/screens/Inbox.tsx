@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { motion } from "motion/react";
 import {
   ArrowRight,
   ChatCircleDots,
@@ -249,15 +248,12 @@ export function Inbox({ me }: { readonly me: Me }) {
               const recommendation = recommendationOf(row);
               const selected = active?.id === row.id;
               return (
-                <motion.article
+                <article
                   key={row.id}
                   className="escalation"
                   tabIndex={0}
                   data-selected={String(selected)}
                   data-kind={row.kind}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(index * 0.04, 0.15), duration: 0.22 }}
                   onClick={() => selectRow(row.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -312,7 +308,7 @@ export function Inbox({ me }: { readonly me: Me }) {
                       </a>
                     </div>
                   )}
-                </motion.article>
+                </article>
               );
             })}
           </div>

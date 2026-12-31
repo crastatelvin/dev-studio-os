@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
 import {
   ArrowRight,
   GearSix,
@@ -496,11 +495,9 @@ export function Team() {
 
       {!loading && team && (
         <>
-          <motion.div
+          <div
             className={lockOk ? "maker-checker is-ok" : "maker-checker is-violated"}
             data-ok={String(team.maker_checker_ok)}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
           >
             <span className="lock-seal">
               {lockOk ? <ShieldCheck size={22} weight="fill" /> : <WarningCircle size={22} weight="fill" />}
@@ -516,7 +513,7 @@ export function Team() {
               </p>
             </div>
             <span className="lock-state">{lockOk ? "Verified" : "Attention"}</span>
-          </motion.div>
+          </div>
 
           <div className="team-grid">
             <section className="team-section" aria-label="Pod roles">

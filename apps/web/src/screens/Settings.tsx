@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ArrowCounterClockwise,
   ArrowSquareOut,
@@ -13,6 +14,7 @@ import {
 import type { Me } from "../lib/me";
 import type { Health } from "../lib/studio";
 import type { Preferences } from "../lib/preferences";
+import { fetchSystemStatus, type SystemStatus } from "../lib/status";
 
 const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly action: string }> = [
   { keys: "1 – 4", action: "Move between board, inbox, team, and metrics" },
@@ -59,6 +61,14 @@ export function Settings({
   readonly onSignOut: () => void;
   readonly onOpenRepositories: () => void;
 }) {
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchSystemStatus().then((next) => { if (active) setStatus(next); });
+    return () => { active = false; };
+  }, []);
+
   return (
     <section className="screen settings-screen">
       <header className="screen-head">
@@ -142,6 +152,44 @@ export function Settings({
           </div>
           <div className="preference-row">
             <div>
+              <strong>Theme</strong>
+              <p>Obsidian is the default dark room. Parchment is a light surface for long review sessions.</p>
+            </div>
+            <div className="segmented" role="group" aria-label="Theme">
+              {(["obsidian", "parchment"] as const).map((theme) => (
+                <button
+                  key={theme}
+                  type="button"
+                  className={preferences.theme === theme ? "is-active" : undefined}
+                  aria-pressed={preferences.theme === theme}
+                  onClick={() => onChangePreference("theme", theme)}
+                >
+                  {theme === "obsidian" ? "Obsidian" : "Parchment"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="preference-row">
+            <div>
+              <strong>Transparency</strong>
+              <p>Solid removes translucent overlays for dense data review.</p>
+            </div>
+            <div className="segmented" role="group" aria-label="Transparency">
+              {(["standard", "solid"] as const).map((transparency) => (
+                <button
+                  key={transparency}
+                  type="button"
+                  className={preferences.transparency === transparency ? "is-active" : undefined}
+                  aria-pressed={preferences.transparency === transparency}
+                  onClick={() => onChangePreference("transparency", transparency)}
+                >
+                  {transparency === "standard" ? "Standard" : "Solid"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="preference-row">
+            <div>
               <strong>Density</strong>
               <p>Comfortable keeps extra breathing room; compact fits more work on screen.</p>
             </div>
@@ -204,11 +252,68 @@ export function Settings({
             <span className="settings-icon"><Bell size={20} weight="duotone" /></span>
             <div>
               <h2>Notifications</h2>
-              <p>Notification channels arrive later in the upgrade.</p>
+              <p>Signals are always derived from the studio state; choose which groups reach the bell.</p>
             </div>
           </div>
-          <p className="settings-note">The notification centre and routing rules arrive in Phase 2. Nothing is switchable here yet, so there are no dead switches.</p>
-          <p className="settings-note">Today the live connection and the inbox badge keep you current.</p>
+          <div className="preference-row">
+            <div>
+              <strong>Needs-you alerts</strong>
+              <p>Escalations, tamper blocks, and human review waits.</p>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={preferences.notifyNeedsYou}
+              onClick={() => onChangePreference("notifyNeedsYou", !preferences.notifyNeedsYou)}
+            >
+              {preferences.notifyNeedsYou ? "On" : "Off"}
+            </button>
+          </div>
+          <div className="preference-row">
+            <div>
+              <strong>System alerts</strong>
+              <p>Queue stalls, chain issues, and operational signals.</p>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={preferences.notifySystem}
+              onClick={() => onChangePreference("notifySystem", !preferences.notifySystem)}
+            >
+              {preferences.notifySystem ? "On" : "Off"}
+            </button>
+          </div>
+          <p className="settings-note">Routing rules for Slack, Linear, and email arrive in Phase 4. These switches only control the in-app bell.</p>
+        </section>
+
+        <section className="panel settings-card">
+          <div className="settings-card-head">
+            <span className="settings-icon"><Plug size={20} weight="duotone" /></span>
+            <div>
+              <h2>Providers</h2>
+              <p>Configured/unknown state only. Credential values are never returned to this screen.</p>
+            </div>
+          </div>
+          {status === null ? (
+            <p className="settings-note">Provider status unavailable.</p>
+          ) : status.providers.length === 0 ? (
+            <p className="settings-note">No provider entries are declared in the active configuration.</p>
+          ) : (
+            <dl className="detail-list">
+              {status.providers.map((provider) => (
+                <div key={provider.name}>
+                  <dt>{provider.name}</dt>
+                  <dd><span className={"status-dot " + (provider.configured ? "online" : "offline")} />{provider.state}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <dl className="detail-list">
+            <div><dt>Queue depth</dt><dd>{status ? status.queue.pending + " pending · " + status.queue.running + " running" : "—"}</dd></div>
+            <div><dt>Worker</dt><dd>{status ? status.worker.status : "—"}</dd></div>
+            <div><dt>Audit anchored</dt><dd>{status ? (status.audit_anchored ? "Yes" : "No") : "—"}</dd></div>
+            <div><dt>Auth mode</dt><dd>{me.oidc_enabled ? "OIDC configured" : "Operator token / local"}</dd></div>
+          </dl>
         </section>
 
         <section className="panel settings-card settings-span">

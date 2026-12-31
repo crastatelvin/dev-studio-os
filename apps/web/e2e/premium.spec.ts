@@ -608,6 +608,146 @@ test.describe("premium foundation", () => {
     ).toEqual([]);
   });
 
+  test("scribe briefing, rich diff, and inline comments", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".scribe-briefing")).toContainText("Pagination helper with sealed acceptance proof");
+    await expect(page.locator(".scribe-briefing")).toContainText("check-1");
+    await expect(page.locator(".diff-file-section")).toHaveCount(1);
+    await expect(page.locator(".diff-row-add")).toContainText("return (rows + page_size - 1) // page_size");
+    await expect(page.locator(".diff-file-link")).toHaveAttribute("href", "#diff-file-src-pager-py");
+
+    await page.getByRole("button", { name: "Wrap lines" }).click();
+    await expect(page.locator(".diff-text")).not.toHaveClass(/is-wrapped/);
+    await page.getByRole("button", { name: "Collapse src/pager.py" }).click();
+    await expect(page.locator(".diff-row-add")).toHaveCount(0);
+    await page.getByRole("button", { name: "Expand src/pager.py" }).click();
+    await expect(page.locator(".diff-row-add")).toBeVisible();
+
+    await expect(page.locator(".comment-card")).toContainText("Please confirm the zero-page behavior.");
+    await page.locator(".diff-line-comment").last().click();
+    const composer = page.locator(".diff-comment-composer");
+    await composer.locator("textarea").fill("Please add a zero-page test.");
+    await composer.getByRole("button", { name: "Post comment" }).click();
+    const created = page.locator(".comment-card", { hasText: "Please add a zero-page test." });
+    await expect(created).toBeVisible();
+    await created.getByRole("button", { name: "Resolve" }).click();
+    await expect(created).toHaveClass(/is-resolved/);
+  });
+
+  test("visual modes, sign-off checklist, and redacted export", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/t/ticket-1");
+    const slider = page.locator(".visual-slider");
+    await expect(slider).toBeVisible();
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuetext", "51% after");
+    await page.getByRole("button", { name: "Side by side" }).click();
+    await expect(page.locator(".visual-side-by-side")).toBeVisible();
+    await expect(page.locator(".visual-side-by-side img")).toHaveCount(2);
+    await page.getByRole("button", { name: "Difference" }).click();
+    await expect(page.locator(".visual-difference")).toBeVisible();
+    await page.getByRole("button", { name: "Zoom 1.5×" }).click();
+    await expect(page.getByRole("button", { name: "Fit" })).toBeVisible();
+
+    await page.locator(".decision[data-decision='approve']").click();
+    const dialog = page.getByRole("dialog", { name: "Approve this merge" });
+    await expect(dialog.locator(".signoff-checklist")).toContainText("Spec recorded");
+    await expect(dialog.locator(".signoff-checklist li")).toHaveCount(5);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download evidence" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^evidence-.*\.json$/);
+    const downloadPath = await download.path();
+    const fs = await import("node:fs/promises");
+    const text = await fs.readFile(downloadPath, "utf8");
+    const packet = JSON.parse(text) as { packet_version: number; ticket: { id: string }; checks: unknown[] };
+    expect(packet.packet_version).toBe(1);
+    expect(packet.ticket.id).toBe("ticket-1");
+    expect(packet.checks).toHaveLength(2);
+    expect(text).not.toContain("/home/");
+    await page.getByRole("button", { name: "Copy link" }).click();
+  });
+
+  test("settings persist theme, density, and provider state", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Parchment" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "parchment");
+    await page.getByRole("button", { name: "Solid" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-transparency", "solid");
+    await page.getByRole("group", { name: "Density" }).getByRole("button", { name: "Compact" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    await expect(page.locator("main")).toContainText("mock");
+    await expect(page.locator("main")).toContainText("configured");
+    const needsYouRow = page.locator(".preference-row", { hasText: "Needs-you alerts" });
+    await needsYouRow.getByRole("button").click();
+    await expect(needsYouRow.getByRole("button")).toHaveAttribute("aria-pressed", "false");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "parchment");
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    await page.getByRole("button", { name: "Reset preferences" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian");
+    await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable");
+  });
+
+  test("mobile navigation, filter sheet, and cockpit tabs", async ({ page }) => {
+    await mockStudio(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await expect(page.locator(".sidebar")).toBeVisible();
+    await page.mouse.click(370, 300);
+    await expect(page.locator(".sidebar")).toBeHidden();
+    await page.getByRole("button", { name: "Filters" }).click();
+    await expect(page.locator(".board-filters.is-open")).toBeVisible();
+    await page.getByRole("button", { name: "Close filters" }).click();
+    await expect(page.locator(".board-filters.is-open")).toHaveCount(0);
+
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column.spec")).toBeVisible();
+    await expect(page.locator(".cockpit .column.diff")).toBeHidden();
+    await page.getByRole("tab", { name: "Diff" }).click();
+    await expect(page.locator(".cockpit .column.diff")).toBeVisible();
+    await expect(page.locator(".cockpit .column.spec")).toBeHidden();
+  });
+
+  test("Parchment theme passes contrast gates on core screens", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "studio.preferences.v1",
+        JSON.stringify({
+          sidebarCollapsed: false,
+          density: "comfortable",
+          motion: "system",
+          theme: "parchment",
+          transparency: "solid",
+          notifyNeedsYou: true,
+          notifySystem: true,
+          lastRepoId: null,
+        }),
+      );
+    });
+    await mockStudio(page);
+    for (const path of ["/", "/t/ticket-1", "/inbox", "/team", "/metrics"]) {
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      const blocking = results.violations
+        .filter((v) => v.impact === "critical" || v.impact === "serious")
+        .map((v) => ({ id: v.id, helper: v.help, nodes: v.nodes.map((n) => n.html).slice(0, 3) }));
+      expect(blocking, path + " in Parchment").toEqual([]);
+    }
+  });
+
   test("core workflow: sign in, repo, new ticket, decision, and audit", async ({ page }) => {
     await withToken(page);
     await mockStudio(page);
