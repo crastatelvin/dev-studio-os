@@ -1,0 +1,56 @@
+groups:
+  - name: dev-studio-os
+    rules:
+      - alert: StudioTamperAttemptDetected
+        expr: studio_tamper_attempts_total > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sealed-test tamper attempt detected"
+          description: "studio_tamper_attempts_total is above zero; a test-integrity breach needs human review (DS-02)."
+
+      - alert: StudioAuditChainInvalid
+        expr: studio_audit_chain_valid == 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Audit ledger failed verification"
+          description: "studio_audit_chain_valid is 0; the hash chain or its anchor does not verify (DS-09)."
+
+      - alert: StudioEgressDropped
+        expr: studio_egress_dropped_total > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sandbox egress was dropped"
+          description: "A sandbox attempted outbound network access; the default-deny boundary blocked it (DS-04)."
+
+      - alert: StudioBudget75
+        expr: studio_budget_utilization_ratio > 0.75
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ticket budget is 75% consumed"
+          description: "Ticket {{ $labels.ticket_id }} has used more than 75% of its cost appetite."
+
+      - alert: StudioBudget90
+        expr: studio_budget_utilization_ratio > 0.90
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "Ticket budget is 90% consumed"
+          description: "Ticket {{ $labels.ticket_id }} has used more than 90% of its cost appetite."
+
+      - alert: StudioBudget100
+        expr: studio_budget_utilization_ratio >= 1.0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ticket budget is exhausted"
+          description: "Ticket {{ $labels.ticket_id }} reached its hard cost cap (DS-07)."

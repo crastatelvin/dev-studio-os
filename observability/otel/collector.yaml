@@ -1,0 +1,27 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  # Langfuse accepts OTLP/HTTP traces at /api/public/otel/v1/traces.
+  otlphttp/langfuse:
+    endpoint: ${env:LANGFUSE_OTLP_ENDPOINT}
+    headers:
+      Authorization: Basic ${env:LANGFUSE_OTLP_AUTH}
+  # Arize Phoenix (local OSS image) accepts OTLP/HTTP at /v1/traces.
+  otlphttp/phoenix:
+    endpoint: ${env:PHOENIX_OTLP_ENDPOINT}
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/langfuse, otlphttp/phoenix]

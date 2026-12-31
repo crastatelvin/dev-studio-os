@@ -2756,6 +2756,26 @@
         ]
       }
     },
+    "/observability/metrics": {
+      "get": {
+        "description": "Render the small metric set the alert rules reference, in Prometheus text form.",
+        "operationId": "prometheus_metrics_observability_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Prometheus Metrics",
+        "tags": [
+          "observability"
+        ]
+      }
+    },
     "/repositories": {
       "get": {
         "operationId": "list_repositories_repositories_get",

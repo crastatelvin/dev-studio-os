@@ -18,6 +18,7 @@ from typing import Protocol
 
 from studio_core.config import ModelSpec, Settings
 from studio_core.errors import ConfigError, StudioError
+from studio_core.tracing import span
 
 from studio_routing.provider import Completion
 
@@ -141,12 +142,20 @@ class ModelRouter:
             raise ConfigError("No provider configured")
         if self.state.budget_status() == "HARD":
             raise StudioError("Budget hard cap reached")
-        result = await self.provider.complete(
-            system=system,
-            user=user,
-            model=model,
-            max_usd=max_usd,
-        )
+        with span(
+            "gen_ai.chat",
+            {
+                "gen_ai.system": model.provider,
+                "gen_ai.request.model": model.model_id,
+                "studio.role": role,
+            },
+        ):
+            result = await self.provider.complete(
+                system=system,
+                user=user,
+                model=model,
+                max_usd=max_usd,
+            )
         self.state.record(role, ticket_id, result.usd_cost)
         return result
 

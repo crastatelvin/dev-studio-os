@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.config import Settings
 from studio_core.enums import Role, StageOutcome, TicketState
 from studio_core.errors import StudioError
+from studio_core.tracing import span
 from studio_db.blobstore import BlobStore
 from studio_db.models import StageRun
 from studio_employees.architect import Architect
@@ -142,11 +143,19 @@ class TicketMachine:
             raise MachineError(
                 f"no machine step from {before.value}; this state is not the machine's"
             )
-        if stage == "architect":
-            return await self._architect(ticket_id, before)
-        if stage == "qa_pre":
-            return await self._qa_pre(ticket_id, before)
-        return await self._builder(ticket_id, before)
+        with span(
+            "stage_run",
+            {
+                "studio.ticket_id": ticket_id,
+                "studio.stage": stage,
+                "studio.state_before": before.value,
+            },
+        ):
+            if stage == "architect":
+                return await self._architect(ticket_id, before)
+            if stage == "qa_pre":
+                return await self._qa_pre(ticket_id, before)
+            return await self._builder(ticket_id, before)
 
     async def advance(self, ticket_id: str, *, max_steps: int = 8) -> StepOutcome | None:
         """Step until the ticket reaches a state the machine does not own.

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.config import Settings
 from studio_core.enums import Role, TicketState
 from studio_core.errors import StudioError, TamperDetectedError
+from studio_core.tracing import span
 from studio_db.blobstore import BlobStore
 from studio_employees.reviewer import Reviewer
 from studio_employees.schemas import CheckProof, DiffStats, PRPacket, SpecContract
@@ -70,6 +71,10 @@ class Pipeline:
         self._review_summary = ""
 
     async def run(self, ticket_id: str, *, max_steps: int = 20) -> PipelineResult:
+        with span("ticket", {"studio.ticket_id": ticket_id}):
+            return await self._run_steps(ticket_id, max_steps=max_steps)
+
+    async def _run_steps(self, ticket_id: str, *, max_steps: int) -> PipelineResult:
         machine = TicketMachine(
             self.session,
             settings=self.settings,

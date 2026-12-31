@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from studio_core.errors import ForbiddenError, StudioError
+from studio_core.tracing import span
 
 
 class McpRegistryError(StudioError):
@@ -87,7 +88,8 @@ class McpRegistry:
                 role=role,
                 tool=tool_name,
             )
-        return {"tool": tool_name, "role": role, "status": "invoked", "args": kwargs}
+        with span("mcp.tool", {"mcp.tool.name": tool_name, "studio.role": role}):
+            return {"tool": tool_name, "role": role, "status": "invoked", "args": kwargs}
 
     def tools_for_role(self, role: str) -> list[McpTool]:
         return [t for t in self._tools.values() if role in t.allowed_roles]

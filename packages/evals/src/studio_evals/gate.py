@@ -17,6 +17,7 @@ from typing import Protocol
 from studio_core.config import SandboxConfig
 from studio_core.enums import CheckKind, CheckStatus
 from studio_core.hashing import blob_sha256
+from studio_core.tracing import span
 
 #: Hard cap on captured output per check. A failing test suite can emit megabytes;
 #: storing it all would bloat the database and the prompt that later reads it.
@@ -252,26 +253,30 @@ class Gate:
         )
 
     async def run(self) -> list[CheckResult]:
-        results: list[CheckResult] = []
-        for spec in self.specs:
-            result = await self.run_one(spec)
-            results.append(result)
-            if self.stop_on_first_failure and not result.passed:
-                # Mark the remainder as skipped rather than silently omitting them.
-                for rest in self.specs[len(results) :]:
-                    results.append(
-                        CheckResult(
-                            kind=rest.kind,
-                            name=rest.name,
-                            status=CheckStatus.SKIPPED,
-                            exit_code=0,
-                            duration_s=0.0,
-                            output="skipped: an earlier check failed",
-                            command=rest.command,
+        with span(
+            "gate_check",
+            {"gate.check_count": len(self.specs), "studio.worktree": str(self.worktree)},
+        ):
+            results: list[CheckResult] = []
+            for spec in self.specs:
+                result = await self.run_one(spec)
+                results.append(result)
+                if self.stop_on_first_failure and not result.passed:
+                    # Mark the remainder as skipped rather than silently omitting them.
+                    for rest in self.specs[len(results) :]:
+                        results.append(
+                            CheckResult(
+                                kind=rest.kind,
+                                name=rest.name,
+                                status=CheckStatus.SKIPPED,
+                                exit_code=0,
+                                duration_s=0.0,
+                                output="skipped: an earlier check failed",
+                                command=rest.command,
+                            )
                         )
-                    )
-                break
-        return results
+                    break
+            return results
 
     @staticmethod
     def verdict(results: list[CheckResult]) -> bool:
