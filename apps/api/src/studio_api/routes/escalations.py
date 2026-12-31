@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Header, Query, Request
 from sqlalchemy import select
 from studio_db.models import Escalation
 from studio_orchestrator.escalations import answer_escalation
@@ -33,15 +33,25 @@ async def list_escalations(
 async def answer(
     escalation_id: str,
     body: EscalationAnswer,
+    request: Request,
     session: SessionDep,
     cfg: SettingsDep,
     authorization: Annotated[str | None, Header()] = None,
 ) -> Escalation:
     """Record a human's answer and close the escalation (human token required)."""
     require_human_token(cfg, authorization)
-    return await answer_escalation(
+    row = await answer_escalation(
         session,
         escalation_id,
         answer=body.answer,
         answered_by=body.answered_by,
     )
+    await request.app.state.hub.publish(
+        {
+            "type": "escalation.answered",
+            "escalation_id": row.id,
+            "ticket_id": row.ticket_id,
+            "status": row.status,
+        }
+    )
+    return row

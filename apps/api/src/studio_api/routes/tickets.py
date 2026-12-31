@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Header, Query, status
-from sqlalchemy import select
-from studio_core.enums import Role, StageOutcome, TicketState
+from fastapi import APIRouter, Header, Query, Request, Response, status
+from sqlalchemy import func, or_, select
+from studio_core.enums import Lane, RiskTier, Role, StageOutcome, TicketState
 from studio_core.errors import NotFoundError
 from studio_db.blobstore import BlobStore
 from studio_db.models import Repository, StageRun, Ticket
@@ -72,29 +72,64 @@ async def create_ticket(
     )
 
 
+TicketSort = Literal["priority", "priority_desc", "newest", "oldest", "cost", "cost_asc"]
+
+
 @router.get("", response_model=list[TicketOut])
 async def list_tickets(
     session: SessionDep,
+    response: Response,
     state: Annotated[TicketState | None, Query(description="Filter by ticket status")] = None,
-    lane: Annotated[str | None, Query(description="Filter by lane L0..L3")] = None,
+    lane: Annotated[Lane | None, Query(description="Filter by lane L0..L3")] = None,
     repo_id: Annotated[str | None, Query(description="Filter by repository")] = None,
+    q: Annotated[str | None, Query(max_length=200, description="Search title and body")] = None,
+    risk_tier: Annotated[RiskTier | None, Query(description="Filter by risk tier")] = None,
+    needs_human: Annotated[bool, Query(description="Only work waiting on a human")] = False,
+    sort: Annotated[TicketSort, Query(description="Sort order")] = "priority",
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Ticket]:
     """Queue view. Filters are applied in SQL, never by fetching everything first."""
-    from sqlalchemy import select
-
     stmt = select(Ticket)
     if state is not None:
         # Reject an unknown status rather than silently returning an empty list:
         # a typo'd filter that returns [] reads as "no work", which is a lie.
         stmt = stmt.where(Ticket.status == state.value)
     if lane is not None:
-        stmt = stmt.where(Ticket.lane == lane)
+        stmt = stmt.where(Ticket.lane == lane.value)
     if repo_id is not None:
         stmt = stmt.where(Ticket.repo_id == repo_id)
-    stmt = stmt.order_by(Ticket.priority.asc(), Ticket.created_at.asc()).limit(limit).offset(offset)
+    if risk_tier is not None:
+        stmt = stmt.where(Ticket.risk_tier == risk_tier.value)
+    if needs_human:
+        stmt = stmt.where(
+            Ticket.status.in_(
+                [
+                    TicketState.HUMAN_REVIEW.value,
+                    TicketState.BLOCKED_HUMAN.value,
+                    TicketState.BLOCKED_TAMPER.value,
+                ]
+            )
+        )
+    if q and q.strip():
+        pattern = "%" + q.strip().lower() + "%"
+        stmt = stmt.where(
+            or_(func.lower(Ticket.title).like(pattern), func.lower(Ticket.body).like(pattern))
+        )
+    total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    order = {
+        "priority": (Ticket.priority.asc(), Ticket.created_at.asc()),
+        "priority_desc": (Ticket.priority.desc(), Ticket.created_at.asc()),
+        "newest": (Ticket.created_at.desc(),),
+        "oldest": (Ticket.created_at.asc(),),
+        "cost": (Ticket.cost_spent_usd.desc(), Ticket.created_at.desc()),
+        "cost_asc": (Ticket.cost_spent_usd.asc(), Ticket.created_at.desc()),
+    }[sort]
+    stmt = stmt.order_by(*order).limit(limit).offset(offset)
     rows = await session.execute(stmt)
+    response.headers["X-Total-Count"] = str(int(total))
+    response.headers["X-Page-Limit"] = str(limit)
+    response.headers["X-Page-Offset"] = str(offset)
     return list(rows.scalars().all())
 
 
@@ -146,6 +181,7 @@ async def get_ticket_diff(ticket_id: str, session: SessionDep, cfg: SettingsDep)
 async def transition_ticket(
     ticket_id: str,
     body: TransitionRequest,
+    request: Request,
     session: SessionDep,
     cfg: SettingsDep,
     _human: HumanDep,
@@ -172,6 +208,17 @@ async def transition_ticket(
         from studio_orchestrator.queue import DurableQueue
 
         await DurableQueue(session).enqueue(ticket_id)
+    await request.app.state.hub.publish(
+        {"type": "ticket.updated", "ticket_id": result.ticket.id, "status": result.ticket.status}
+    )
+    await request.app.state.hub.publish(
+        {
+            "type": "audit.appended",
+            "ticket_id": result.ticket.id,
+            "seq": result.seq,
+            "event": result.event,
+        }
+    )
     return TransitionOut(
         id=result.ticket.id,
         status=result.ticket.status,

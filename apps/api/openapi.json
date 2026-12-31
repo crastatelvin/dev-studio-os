@@ -493,6 +493,16 @@
         "title": "HealthOut",
         "type": "object"
       },
+      "Lane": {
+        "enum": [
+          "L0",
+          "L1",
+          "L2",
+          "L3"
+        ],
+        "title": "Lane",
+        "type": "string"
+      },
       "LaneOut": {
         "properties": {
           "autonomy": {
@@ -811,6 +821,16 @@
         },
         "title": "RepositoryUpdate",
         "type": "object"
+      },
+      "RiskTier": {
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ],
+        "title": "RiskTier",
+        "type": "string"
       },
       "RoleOut": {
         "description": "One employee role's routing: model, family and declared prices.",
@@ -2414,7 +2434,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/Lane"
                 },
                 {
                   "type": "null"
@@ -2440,6 +2460,75 @@
               ],
               "description": "Filter by repository",
               "title": "Repo Id"
+            }
+          },
+          {
+            "description": "Search title and body",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search title and body",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Filter by risk tier",
+            "in": "query",
+            "name": "risk_tier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiskTier"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by risk tier",
+              "title": "Risk Tier"
+            }
+          },
+          {
+            "description": "Only work waiting on a human",
+            "in": "query",
+            "name": "needs_human",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only work waiting on a human",
+              "title": "Needs Human",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Sort order",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "priority",
+              "description": "Sort order",
+              "enum": [
+                "priority",
+                "priority_desc",
+                "newest",
+                "oldest",
+                "cost",
+                "cost_asc"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {
@@ -4007,7 +4096,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/Lane"
                 },
                 {
                   "type": "null"
@@ -4033,6 +4122,75 @@
               ],
               "description": "Filter by repository",
               "title": "Repo Id"
+            }
+          },
+          {
+            "description": "Search title and body",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search title and body",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Filter by risk tier",
+            "in": "query",
+            "name": "risk_tier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiskTier"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by risk tier",
+              "title": "Risk Tier"
+            }
+          },
+          {
+            "description": "Only work waiting on a human",
+            "in": "query",
+            "name": "needs_human",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only work waiting on a human",
+              "title": "Needs Human",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Sort order",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "priority",
+              "description": "Sort order",
+              "enum": [
+                "priority",
+                "priority_desc",
+                "newest",
+                "oldest",
+                "cost",
+                "cost_asc"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {

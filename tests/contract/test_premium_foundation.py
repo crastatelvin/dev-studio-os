@@ -11,7 +11,7 @@ from sqlalchemy import select
 from studio_api.app import create_app
 from studio_core.config import Settings, load_settings
 from studio_db import Database, Repository, sqlite_memory
-from studio_db.models import AuditLog
+from studio_db.models import AuditLog, Ticket
 
 pytestmark = pytest.mark.contract
 
@@ -188,3 +188,66 @@ async def test_ticket_create_is_idempotent_with_a_key(
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
+
+
+async def test_ticket_list_filters_sort_and_pagination_metadata(
+    client: AsyncClient, repo: Repository
+) -> None:
+    high = await client.post(
+        "/api/v1/tickets",
+        json={
+            "repo_id": repo.id,
+            "title": "Pagination helper",
+            "risk_tier": "high",
+            "lane": "L2",
+            "priority": 5,
+        },
+        headers=HUMAN_AUTH,
+    )
+    low = await client.post(
+        "/api/v1/tickets",
+        json={
+            "repo_id": repo.id,
+            "title": "Retry backoff",
+            "risk_tier": "low",
+            "lane": "L1",
+            "priority": 20,
+        },
+        headers=HUMAN_AUTH,
+    )
+    assert high.status_code == 201
+    assert low.status_code == 201
+
+    filtered = await client.get(
+        "/api/v1/tickets",
+        params={"repo_id": repo.id, "q": "pagination", "risk_tier": "high", "sort": "newest"},
+    )
+    assert filtered.status_code == 200
+    assert filtered.headers["X-Total-Count"] == "1"
+    assert [row["title"] for row in filtered.json()] == ["Pagination helper"]
+
+    page = await client.get(
+        "/api/v1/tickets",
+        params={"repo_id": repo.id, "limit": 1, "offset": 0, "sort": "oldest"},
+    )
+    assert page.status_code == 200
+    assert page.headers["X-Total-Count"] == "2"
+    assert page.headers["X-Page-Limit"] == "1"
+    assert len(page.json()) == 1
+
+    for params in ({"sort": "bogus"}, {"risk_tier": "extreme"}, {"state": "NOPE"}):
+        bad = await client.get("/api/v1/tickets", params=params)
+        assert bad.status_code == 422, params
+
+
+async def test_ticket_list_needs_human_filter(
+    client: AsyncClient, repo: Repository, database: Database
+) -> None:
+    async with database.session() as session:
+        session.add(Ticket(repo_id=repo.id, title="Waiting on review", status="HUMAN_REVIEW"))
+        session.add(Ticket(repo_id=repo.id, title="Still building", status="BUILDING"))
+        await session.commit()
+    response = await client.get("/api/v1/tickets", params={"needs_human": "true"})
+    assert response.status_code == 200
+    assert response.headers["X-Total-Count"] == "1"
+    assert [row["title"] for row in response.json()] == ["Waiting on review"]

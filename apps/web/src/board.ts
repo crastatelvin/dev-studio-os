@@ -1,6 +1,6 @@
 /** Screen 1 — Studio Flow Board (D-3.4): seven lanes, WIP review load, live cost. */
 
-import { apiFetch } from "./lib/api";
+import { apiFetch, apiFetchWithMeta } from "./lib/api";
 
 export interface TicketRow {
   readonly id: string;
@@ -49,14 +49,15 @@ export function dollars(ticket: TicketRow): string {
 }
 
 export interface TicketFilters {
-  readonly repoId?: string | null;
-  readonly state?: string;
-  readonly lane?: string;
-  readonly risk?: string;
-  readonly q?: string;
-  readonly sort?: string;
-  readonly limit?: number;
-  readonly offset?: number;
+  readonly repoId?: string | null | undefined;
+  readonly state?: string | undefined;
+  readonly lane?: string | undefined;
+  readonly risk?: string | undefined;
+  readonly q?: string | undefined;
+  readonly sort?: string | undefined;
+  readonly needsHuman?: boolean | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
 }
 
 export function ticketQuery(filters: TicketFilters = {}): string {
@@ -66,6 +67,7 @@ export function ticketQuery(filters: TicketFilters = {}): string {
   if (filters.lane) params.set("lane", filters.lane);
   if (filters.risk) params.set("risk_tier", filters.risk);
   if (filters.q) params.set("q", filters.q);
+  if (filters.needsHuman) params.set("needs_human", "true");
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.limit) params.set("limit", String(filters.limit));
   if (filters.offset) params.set("offset", String(filters.offset));
@@ -75,6 +77,19 @@ export function ticketQuery(filters: TicketFilters = {}): string {
 
 export async function fetchTickets(filters: TicketFilters = {}): Promise<TicketRow[]> {
   return apiFetch<TicketRow[]>("/api/v1/tickets" + ticketQuery(filters), { method: "GET" });
+}
+
+export interface TicketPage {
+  readonly items: TicketRow[];
+  readonly total: number | null;
+}
+
+export async function fetchTicketsPage(filters: TicketFilters = {}): Promise<TicketPage> {
+  const { data, total } = await apiFetchWithMeta<TicketRow[]>(
+    "/api/v1/tickets" + ticketQuery(filters),
+    { method: "GET" },
+  );
+  return { items: data, total };
 }
 
 export function renderBoard(root: HTMLElement, tickets: ReadonlyArray<TicketRow>): void {

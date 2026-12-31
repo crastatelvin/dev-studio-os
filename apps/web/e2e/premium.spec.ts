@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { mockStudio } from "./fixtures";
 
 async function withToken(page: Page): Promise<void> {
@@ -176,5 +176,69 @@ test.describe("premium foundation", () => {
         expect(overflow, path + " at " + width + "px").toBeLessThanOrEqual(0);
       }
     }
+  });
+
+  test("board filters sync with the URL and survive reload", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/");
+    await expect(page.locator(".card")).toHaveCount(3);
+
+    await page.locator('input[aria-label="Search tickets"]').fill("pagination");
+    await expect(page.locator(".card")).toHaveCount(1);
+    await expect(page).toHaveURL(/q=pagination/);
+
+    await page.reload();
+    await expect(page.locator('input[aria-label="Search tickets"]')).toHaveValue("pagination");
+    await expect(page.locator(".card")).toHaveCount(1);
+
+    await page.getByRole("button", { name: /Remove Search filter/i }).click();
+    await expect(page.locator(".card")).toHaveCount(3);
+
+    await page.getByRole("button", { name: "Needs human" }).click();
+    await expect(page.locator(".card")).toHaveCount(1);
+    await expect(page).toHaveURL(/view=needs-human/);
+  });
+
+  test("ticket inspector opens from a card and returns focus", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/");
+    const card = page.locator(".card", { hasText: "Add pagination helper" });
+    await expect(card).toBeVisible();
+    const inspect = card.getByRole("button", { name: "Inspect" });
+    await inspect.click();
+
+    const drawer = page.getByRole("dialog", { name: "Ticket preview" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText("Add pagination helper");
+    await expect(drawer).toContainText("MERGING, BUILDING, REJECTED");
+
+    await drawer.getByRole("button", { name: "Close drawer" }).click();
+    await expect(drawer).toBeHidden();
+    await expect(inspect).toBeFocused();
+  });
+
+  test("websocket events dedupe into a non-interrupting update pill", async ({ page }) => {
+    await withToken(page);
+    let resolveSocket: (socket: WebSocketRoute) => void = () => undefined;
+    const socketReady = new Promise<WebSocketRoute>((resolve) => {
+      resolveSocket = resolve;
+    });
+    await mockStudio(page, { onWebSocket: (socket) => resolveSocket(socket) });
+    await page.goto("/");
+    await expect(page.locator(".card").first()).toBeVisible();
+    await expect(page.locator(".live-pill")).toContainText("Live");
+    const socket = await socketReady;
+
+    await page.locator('input[aria-label="Search tickets"]').focus();
+    const frame = JSON.stringify({
+      type: "events",
+      events: [{ type: "ticket.updated", ticket_id: "ticket-1", status: "HUMAN_REVIEW" }],
+    });
+    socket.send(frame);
+    socket.send(frame);
+    await expect(page.locator(".updates-pill")).toContainText("1 update available");
+    await page.locator(".updates-pill").click();
+    await expect(page.locator(".updates-pill")).toHaveCount(0);
+    await expect(page.locator(".card")).toHaveCount(3);
   });
 });

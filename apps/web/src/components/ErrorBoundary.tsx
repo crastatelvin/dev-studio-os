@@ -15,9 +15,9 @@ function makeReference(): string {
 }
 
 export class ErrorBoundary extends Component<{ readonly children: ReactNode }, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null, reference: "", copied: false };
+  override state: ErrorBoundaryState = { error: null, reference: "", copied: false };
 
-  static override getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
+  static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
     return {
       error: error instanceof Error ? error : new Error(String(error)),
       reference: makeReference(),

@@ -55,7 +55,10 @@ function messageFromPayload(payload: unknown, fallback: string): { message: stri
   return { message: fallback, code: "studio.error" };
 }
 
-export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+async function apiRequest<T>(
+  path: string,
+  init: ApiRequestInit = {},
+): Promise<{ readonly response: Response; readonly data: T }> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -96,8 +99,22 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
     }
     throw new ApiError(message, response.status, code, payload);
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  if (response.status === 204) return { response, data: undefined as T };
+  return { response, data: (await response.json()) as T };
+}
+
+export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  return (await apiRequest<T>(path, init)).data;
+}
+
+export async function apiFetchWithMeta<T>(
+  path: string,
+  init: ApiRequestInit = {},
+): Promise<{ readonly data: T; readonly total: number | null }> {
+  const { response, data } = await apiRequest<T>(path, init);
+  const header = response.headers.get("X-Total-Count");
+  const parsed = header === null ? NaN : Number(header);
+  return { data, total: Number.isFinite(parsed) ? parsed : null };
 }
 
 export async function apiGet<T>(path: string): Promise<T> {

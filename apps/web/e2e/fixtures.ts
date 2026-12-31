@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
 export const TICKETS = [
   {
@@ -8,6 +8,10 @@ export const TICKETS = [
     cost_spent_usd: 0.4213,
     max_cost_usd: 2.5,
     branch_name: "studio/ticket-1-pagination",
+    repo_id: "repo-1",
+    lane: "L1",
+    risk_tier: "medium",
+    priority: 10,
   },
   {
     id: "ticket-2",
@@ -16,6 +20,10 @@ export const TICKETS = [
     cost_spent_usd: 0.12,
     max_cost_usd: 2.5,
     branch_name: "studio/ticket-2-backoff",
+    repo_id: "repo-1",
+    lane: "L2",
+    risk_tier: "high",
+    priority: 20,
   },
   {
     id: "ticket-3",
@@ -24,6 +32,10 @@ export const TICKETS = [
     cost_spent_usd: 0,
     max_cost_usd: 2.5,
     branch_name: null,
+    repo_id: "repo-2",
+    lane: "L1",
+    risk_tier: "low",
+    priority: 30,
   },
 ];
 
@@ -251,6 +263,7 @@ export interface MockOptions {
   readonly halted?: boolean;
   readonly healthFail?: boolean;
   readonly emptyRepos?: boolean;
+  readonly onWebSocket?: (socket: WebSocketRoute) => void;
 }
 
 export async function mockStudio(page: Page, options: MockOptions = {}): Promise<void> {
@@ -265,7 +278,7 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
     changed_at: halted ? "2026-12-31T00:00:00Z" : null,
     seq: halted ? 12 : null,
   });
-  await page.routeWebSocket(/\/ws/, () => {});
+  await page.routeWebSocket(/\/ws/, (socket) => { options.onWebSocket?.(socket); });
   await page.route("**/api/v1/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -331,12 +344,49 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
           id: "ticket-new",
           title: String(body.title ?? "New ticket"),
           status: "INTAKE",
+          repo_id: String(body.repo_id ?? "repo-1"),
           cost_spent_usd: 0,
           max_cost_usd: Number(body.max_cost_usd ?? 2.5),
           branch_name: null,
         });
       }
-      return json(TICKETS);
+      const repo = url.searchParams.get("repo_id");
+      const state = url.searchParams.get("state");
+      const lane = url.searchParams.get("lane");
+      const risk = url.searchParams.get("risk_tier");
+      const search = (url.searchParams.get("q") ?? "").toLowerCase();
+      const needsHuman = url.searchParams.get("needs_human") === "true";
+      let rows = TICKETS.filter((ticket) =>
+        (!repo || ticket.repo_id === repo) &&
+        (!state || ticket.status === state) &&
+        (!lane || ticket.lane === lane) &&
+        (!risk || ticket.risk_tier === risk) &&
+        (!search || ticket.title.toLowerCase().includes(search)) &&
+        (!needsHuman || ["HUMAN_REVIEW", "BLOCKED_HUMAN", "BLOCKED_TAMPER"].includes(ticket.status))
+      );
+      const sort = url.searchParams.get("sort");
+      if (sort === "newest" || sort === "oldest") rows = [...rows].reverse();
+      if (sort === "cost") rows = [...rows].sort((a, b) => b.cost_spent_usd - a.cost_spent_usd);
+      if (sort === "cost_asc") rows = [...rows].sort((a, b) => a.cost_spent_usd - b.cost_spent_usd);
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const total = rows.length;
+      const page = rows.slice(offset, offset + limit);
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "X-Total-Count": String(total), "X-Page-Limit": String(limit), "X-Page-Offset": String(offset) },
+        body: JSON.stringify(page),
+      });
+    }
+    if (path === "/api/v1/tickets/ticket-1/moves") {
+      return json({ ticket_id: "ticket-1", status: "HUMAN_REVIEW", actor: "human", moves: ["MERGING", "BUILDING", "REJECTED"] });
+    }
+    if (path.startsWith("/api/v1/audit/") && path !== "/api/v1/audit/verify") {
+      return json([
+        { seq: 11, event: "ticket.transitioned", actor: "human", ticket_id: "ticket-1", row_hash: "a".repeat(64), ts: "2026-12-31T12:00:00Z" },
+        { seq: 12, event: "review.requested", actor: "architect", ticket_id: "ticket-1", row_hash: "b".repeat(64), ts: "2026-12-31T12:01:00Z" },
+      ]);
     }
     if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
     if (path === "/api/v1/tickets/ticket-1/spec") return json(SPEC);

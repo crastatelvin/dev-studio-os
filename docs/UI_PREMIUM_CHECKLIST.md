@@ -13,11 +13,11 @@
 | Phase | Task Range | Done | Total | % Complete | Status |
 | --- | --- | :---: | :---: | :---: | --- |
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
-| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `0` | `14` | `0%` | Proposed |
+| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `4` | `14` | `29%` | In progress |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `0` | `14` | `0%` | Proposed |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`12`** | **`64`** | **`19%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`16`** | **`64`** | **`25%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -50,10 +50,10 @@
 
 ## 2. Phase 1 — Core Workflows
 
-- [ ] **`U-1.1` WebSocket event bridge** — typed events, dedupe, reconnect, cache invalidation, update pill.
-- [ ] **`U-1.2` Board query contract** — search, risk, sort, pagination metadata; SQL-side filters.
-- [ ] **`U-1.3` Board filters and URL state** — fixture filters, chips, needs-human view, deep links.
-- [ ] **`U-1.4` Board card quick actions and inspector** — legal actions only, ticket preview drawer, focus return.
+- [x] **`U-1.1` WebSocket event bridge** — typed events, dedupe, reconnect, cache invalidation, update pill.
+- [x] **`U-1.2` Board query contract** — search, risk, sort, pagination metadata; SQL-side filters.
+- [x] **`U-1.3` Board filters and URL state** — fixture filters, chips, needs-human view, deep links.
+- [x] **`U-1.4` Board card quick actions and inspector** — legal actions only, ticket preview drawer, focus return.
 - [ ] **`U-1.5` Cockpit legal-move action bar** — driven by `/tickets/{id}/moves`; preserve existing decision contracts.
 - [ ] **`U-1.6` Decision dialogs with reasons** — consequence summary, required reasons, 409 recovery, state update.
 - [ ] **`U-1.7` Spec and approval metadata** — full spec, test plan, spec approval details, copy actions.

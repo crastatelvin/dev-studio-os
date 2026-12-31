@@ -7,7 +7,6 @@ from studio_db.studio_state import HALT_EVENT, RESUME_EVENT, StudioRuntimeState,
 from studio_integrity.audit import Ledger
 
 from studio_api.deps import HumanDep, SessionDep
-from studio_api.hub import EVENTS_FRAME
 from studio_api.schemas import StudioControlRequest, StudioStateOut
 
 router = APIRouter(prefix="/studio", tags=["studio"])
@@ -37,14 +36,9 @@ async def _set_paused(
     row = await Ledger(session).append(event, "human", {"reason": body.reason})
     await request.app.state.hub.publish(
         {
-            "type": EVENTS_FRAME,
-            "events": [
-                {
-                    "type": event,
-                    "reason": body.reason,
-                    "seq": row.seq,
-                }
-            ],
+            "type": event,
+            "reason": body.reason,
+            "seq": row.seq,
         }
     )
     return _out(await read_studio_state(session))

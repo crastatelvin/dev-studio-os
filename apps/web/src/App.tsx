@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   ChartLineUp,
@@ -31,6 +31,7 @@ import { ANONYMOUS_ME, can, fetchMe, type Me } from "./lib/me";
 import { fetchRepositories, type Repository } from "./lib/repos";
 import { fetchHealth, fetchStudioState, fetchWsTicket, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
 import { getHumanToken, setHumanToken } from "./lib/api";
+import { EventDeduper, emitStudioEvent, mapEventType, parseWsFrame, STUDIO_EVENTS, type StudioEventDetail, type StudioEventName } from "./lib/events";
 import { usePreferences } from "./lib/preferences";
 
 const ROUTE_TITLE: Record<Route["name"], string> = {
@@ -67,6 +68,9 @@ export function App() {
   const [connection, setConnection] = useState<"local" | "connecting" | "live" | "reconnecting">("local");
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [pendingUpdates, setPendingUpdates] = useState(0);
+  const pendingEventsRef = useRef<Array<{ name: StudioEventName; detail: StudioEventDetail }>>([]);
+  const deduperRef = useRef(new EventDeduper());
   const [inboxCount, setInboxCount] = useState(0);
   const [me, setMe] = useState<Me>(ANONYMOUS_ME);
   const [health, setHealth] = useState<Health | null>(null);
@@ -207,6 +211,34 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate, preferences.sidebarCollapsed, setPreference]);
 
+  const flushPendingUpdates = useCallback(() => {
+    const events = pendingEventsRef.current;
+    pendingEventsRef.current = [];
+    setPendingUpdates(0);
+    for (const item of events) emitStudioEvent(item.name, item.detail);
+  }, []);
+
+  const applyStudioEvents = useCallback((rawPayload: unknown) => {
+    const now = Date.now();
+    for (const detail of parseWsFrame(rawPayload)) {
+      const name = mapEventType(detail.type);
+      if (name === null) continue;
+      if (!deduperRef.current.accept(detail)) continue;
+      const target = document.activeElement;
+      const editing =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      const busy = editing || document.querySelector('[role="dialog"]') !== null || window.scrollY > 120;
+      if (busy) {
+        pendingEventsRef.current.push({ name, detail });
+        setPendingUpdates(pendingEventsRef.current.length);
+      } else {
+        emitStudioEvent(name, detail);
+      }
+      setLastSync(now);
+    }
+  }, []);
+
   useEffect(() => {
     if (!me.authenticated) {
       setConnection("local");
@@ -245,8 +277,8 @@ export function App() {
           attempts = 0;
           setConnection("live");
           setLastSync(Date.now());
-          window.dispatchEvent(new CustomEvent("studio:tickets"));
-          window.dispatchEvent(new CustomEvent("studio:escalations"));
+          emitStudioEvent(STUDIO_EVENTS.tickets);
+          emitStudioEvent(STUDIO_EVENTS.escalations);
         });
         socket.addEventListener("close", () => {
           socket = null;
@@ -257,13 +289,8 @@ export function App() {
         });
         socket.addEventListener("message", (event) => {
           try {
-            const parsed = JSON.parse(String(event.data)) as { type?: string; event?: string };
-            const kind = parsed.type ?? parsed.event ?? "";
-            if (kind.includes("ticket")) window.dispatchEvent(new CustomEvent("studio:tickets"));
-            if (kind.includes("escalation") || kind.includes("decision")) window.dispatchEvent(new CustomEvent("studio:escalations"));
-            if (kind.includes("studio")) window.dispatchEvent(new CustomEvent("studio:state"));
-            if (kind.includes("repo")) window.dispatchEvent(new CustomEvent("studio:repositories"));
             setLastSync(Date.now());
+            applyStudioEvents(JSON.parse(String(event.data)) as unknown);
           } catch {
             /* ignore non-JSON frames */
           }
@@ -279,7 +306,7 @@ export function App() {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       socket?.close();
     };
-  }, [me.authenticated]);
+  }, [me.authenticated, applyStudioEvents]);
 
   const selectRepo = useCallback((repoId: string | null) => {
     setPreference("lastRepoId", repoId);
@@ -498,6 +525,8 @@ export function App() {
                 onOpenCockpit={(ticketId) => navigate({ name: "cockpit", ticketId })}
                 onNewTicket={requestNewTicket}
                 repoId={activeRepoId}
+                repos={repos}
+                onRepoChange={selectRepo}
                 refreshKey={boardRefresh}
               />
             )}
@@ -571,6 +600,11 @@ export function App() {
             navigate({ name: "cockpit", ticketId: target.id });
           }}
         />
+      )}
+      {pendingUpdates > 0 && (
+        <button type="button" className="updates-pill" onClick={flushPendingUpdates}>
+          {pendingUpdates} update{pendingUpdates === 1 ? "" : "s"} available
+        </button>
       )}
       <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <AuthDialog
