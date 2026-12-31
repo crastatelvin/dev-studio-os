@@ -31,6 +31,7 @@ from studio_api.routes.repositories import router as repositories_router
 from studio_api.routes.stages import router as stages_router
 from studio_api.routes.team import router as team_router
 from studio_api.routes.tickets import router as tickets_router
+from studio_api.routes.webhooks import router as webhooks_router
 
 # Domain errors map to HTTP status once, here, rather than by every handler. The
 # `code` the client sees is the stable StudioError code, not a bespoke string.
@@ -129,6 +130,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(escalations_router)
     app.include_router(team_router)
     app.include_router(metrics_router)
+    app.include_router(webhooks_router)
     # The versioned surface the cockpit and external clients target. The unprefixed
     # routes stay for the existing CLI/tests during the transition.
     for versioned in (

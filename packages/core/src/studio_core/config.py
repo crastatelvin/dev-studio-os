@@ -194,8 +194,13 @@ class GitHubConfig(BaseModel):
     app_id: str | None = None
     poll_interval_s: int = 60
     labels: dict[str, str] = Field(
-        default_factory=lambda: {"todo": "studio:todo", "building": "studio:building"}
+        default_factory=lambda: {
+            "todo": "studio:todo",
+            "ready": "studio:ready",
+            "building": "studio:building",
+        }
     )
+    webhook_secret: str | None = None
     api_url: str = "https://api.github.com"
     token_env: str = "GITHUB_TOKEN"  # noqa: S105 - env var name, not a value
     scopes: list[str] = Field(default_factory=lambda: sorted(GITHUB_ALLOWED_SCOPES))
@@ -390,6 +395,12 @@ def load_settings(path: str | Path = "studio.config.yaml") -> Settings:
         value = os.environ.get(env)
         if value:
             raw[field] = value
+
+    webhook_secret = os.environ.get("GITHUB_WEBHOOK_SECRET")
+    if webhook_secret:
+        github_section = dict(raw.get("github") or {})
+        github_section["webhook_secret"] = webhook_secret
+        raw["github"] = github_section
 
     try:
         return Settings.model_validate(raw)

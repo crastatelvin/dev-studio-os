@@ -133,4 +133,5 @@ github:
   poll_interval_s: 60
   labels:
     todo: "studio:todo"
+    ready: "studio:ready"
     building: "studio:building"
