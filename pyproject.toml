@@ -89,4 +89,5 @@ dev = [
   "types-pyyaml>=6.0",
   "ruff>=0.9",
   "mypy>=1.14",
+  "schemathesis>=4.36.5",
 ]

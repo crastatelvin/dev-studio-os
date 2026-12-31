@@ -123,6 +123,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(stages_router)
     app.include_router(audit_router)
     app.include_router(repositories_router)
+    # The versioned surface the cockpit and external clients target. The unprefixed
+    # routes stay for the existing CLI/tests during the transition.
+    for versioned in (
+        health_router,
+        tickets_router,
+        stages_router,
+        audit_router,
+        repositories_router,
+    ):
+        app.include_router(versioned, prefix="/api/v1")
     _websocket_route(app)
     return app
 
