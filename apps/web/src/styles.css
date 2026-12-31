@@ -1,0 +1,9 @@
+:root { color-scheme: dark; --bg: #07090c; --fg: #e9eef5; --muted: #6e7a8a; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Geist", system-ui, sans-serif; }
+.flow-board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.cockpit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1440px) { .flow-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1280px) { .flow-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cockpit { grid-template-columns: 1fr; } }
+@media (max-width: 390px) { .flow-board { grid-template-columns: 1fr; } }
+body[data-connection="closed"]::after { content: "Reconnecting…"; position: fixed; bottom: 12px; right: 12px; padding: 6px 10px; border-radius: 9999px; background: #222b37; color: var(--fg); font-size: 12px; }
+.emptyset { color: var(--muted); font-style: italic; }

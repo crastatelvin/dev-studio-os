@@ -6,6 +6,7 @@ import { fetchMetrics, renderMetrics, verifyChain } from "./metrics";
 import { openQuickJump } from "./quickjump";
 import { fetchTeam, renderTeam } from "./team";
 import { NAV, parseRoute, routePath, type Route } from "./router";
+import "./styles.css";
 import { bindShortcuts } from "./shortcuts";
 import { LiveStore } from "./store";
 
