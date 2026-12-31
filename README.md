@@ -35,7 +35,7 @@ Phase 2 (5-employee pod and orchestrator) — complete (`v0.2.0-pod`).
 Phase 3 (review cockpit UI and API) — complete (`v0.3.0-cockpit`).
 Phase 4 (GitHub, golden evals and DORA) — complete (`v0.4.0-github-evals`).
 Phase 5 (Postgres/pgvector, microVM drivers, durable worker, multi-repo OIDC/alerts,
-Helm, security audit) — in progress; the final 7-day dogfood run and signed `v1.0.0`
+Helm, security audit, compressed 10-ticket dogfood report) — in progress; the signed `v1.0.0`
 tag remain pending.
 See `docs/DEV_STUDIO_CHECKLIST.md` for the master tracker and `docs/DEV_STUDIO_PLAN.md`
 for the 64-task micro-step playbook.

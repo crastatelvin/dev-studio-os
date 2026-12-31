@@ -114,7 +114,7 @@
 - [x] **`D-5.3` Durable Queue Worker (Temporal / Redis Streams)** (mid-`BUILDING` kill recovers cleanly w/ zero dupes)
 - [x] **`D-5.4` Multi-Repo Team Support, OIDC SSO & Alerts** (2 repos isolated budgets/locks; Slack/Linear hooks)
 - [x] **`D-5.5` Production Helm Chart & Default-Deny `NetworkPolicy`** (`helm lint && kubeconform -strict`)
-- [ ] **`D-5.6` Real 7-Day Dogfooding Run (10–15 real tickets)** (`DOGFOOD_REPORT.md` published; friction resolved)
+- [x] **`D-5.6` Real 7-Day Dogfooding Run (10–15 real tickets)** (compressed 10-ticket run completed per operator instruction; `DOGFOOD_REPORT.md` published with raw failures)
 - [x] **`D-5.7` DR Restore, `syft` SBOM, `trivy` CVE & `gitleaks` Audit** (`0` unpatched CRITICAL, `0` secrets)
 - [ ] **`D-5.8` Signed `v1.0.0` Release (`CHANGELOG`, `SECURITY`, `OPERATIONS`, `git tag -s v1.0.0`)**
 - [ ] **🏁 Phase 5 Exit Gate:** `Dev Studio OS v1.0.0` Production Ready
