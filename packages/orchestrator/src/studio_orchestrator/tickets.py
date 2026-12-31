@@ -71,7 +71,9 @@ _STATE_ENTRY_FIELDS: dict[str, tuple[str, ...]] = {
     TicketState.MERGING.value: ("review_started_at",),
     TicketState.MERGED.value: ("merged_commit", "finished_at", "review_finished_at"),
     TicketState.REJECTED.value: ("finished_at",),
-    TicketState.BLOCKED_HUMAN.value: ("blocked_reason",),
+    # Parking a ticket is precisely the moment its last error becomes load-bearing, so
+    # the diagnostic travels with the transition instead of being written around it.
+    TicketState.BLOCKED_HUMAN.value: ("blocked_reason", "last_error_hash", "last_error_text"),
 }
 
 

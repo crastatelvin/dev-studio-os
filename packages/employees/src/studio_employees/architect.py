@@ -23,17 +23,20 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.config import ModelSpec, Settings
-from studio_core.enums import Role, StageOutcome, TicketState
+from studio_core.enums import EscalationKind, Role, StageOutcome, TicketState
 from studio_core.errors import ProviderError, StudioError
 from studio_core.hashing import blob_sha256, canonical_json, error_hash
 from studio_db.blobstore import BlobStore
 from studio_db.models import Repository, StageRun, Ticket
 from studio_orchestrator.budget import record_call, require_headroom
+from studio_orchestrator.escalations import raise_escalation
 from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import BudgetExceededByCall, Completion, Provider
 from studio_routing.retry import RetryPolicy, with_retry
 
 from studio_employees.prompts import render_for_role, render_turn
+from studio_employees.schemas import EscalationRequest, SpecContract
+from studio_employees.spec_guard import AmbiguousSpecError, SpecGuard, SpecRefused, classify
 
 # The role's rules live in ``prompts/architect.j2`` so they can be reviewed and edited
 # without touching Python. Rendered once at import: the prompt is hashed into every
@@ -48,6 +51,7 @@ class DraftResult:
     ticket_id: str
     stage_run_id: str
     spec: str
+    contract: SpecContract
     completion: Completion
     input_digest: str
     prompt_blob: str
@@ -58,6 +62,22 @@ class ArchitectError(ProviderError):
     """The Architect could not produce a usable specification."""
 
     code = "studio.employee.architect"
+
+
+class ArchitectEscalated(ArchitectError):
+    """The Architect stopped and asked instead of guessing.
+
+    Distinct from a bare failure because nothing broke: the model answered, the answer
+    was a question, and the ticket is parked in ``BLOCKED_HUMAN`` with an escalation a
+    human can actually answer. A caller that treats this like a provider error retries
+    the same ambiguity and burns budget; a caller that treats it as a parked ticket
+    waits for the answer.
+    """
+
+    def __init__(self, message: str, *, escalation_id: str, request: EscalationRequest) -> None:
+        super().__init__(message, role=Role.ARCHITECT.value)
+        self.escalation_id = escalation_id
+        self.request = request
 
 
 def build_prompt(ticket: Ticket, repo: Repository | None, *, agents_md: str = "") -> str:
@@ -151,6 +171,9 @@ class Architect:
         # who know their prompt sizes better than the approximation does.
         self.estimated_call_usd = estimated_call_usd
         self.tickets = TicketService(session)
+        # Built from the live settings so lane policy follows ``studio.config.yaml``
+        # rather than a hardcoded list of privileged paths.
+        self.guard = SpecGuard(settings)
 
     async def run(self, ticket_id: str) -> DraftResult:
         """Draft a spec, moving the ticket to ``SPEC_REVIEW``.
@@ -227,6 +250,42 @@ class Architect:
 
         response_blob = await self.blobs.put_text(self.session, completion.text)
 
+        # The answer is text until here. Parsing it is where "the model replied" becomes
+        # "the studio may proceed", and it fails in two different directions on purpose:
+        # a question parks the ticket for a human, while a malformed or out-of-bounds
+        # spec is recorded against it. Either way the money is already spent, so the
+        # stage run and ledger row are written before anything is raised.
+        try:
+            contract = classify(completion.text)
+            if isinstance(contract, EscalationRequest):
+                raise AmbiguousSpecError(contract)
+            self.guard.check(contract)
+        except AmbiguousSpecError as exc:
+            return await self._refuse(
+                ticket,
+                attempt,
+                digest,
+                prompt_blob,
+                response_blob,
+                completion,
+                prior_state=prior_state,
+                reason=exc.reason,
+                detail=exc.detail,
+                request=exc.request,
+            )
+        except SpecRefused as exc:
+            return await self._refuse(
+                ticket,
+                attempt,
+                digest,
+                prompt_blob,
+                response_blob,
+                completion,
+                prior_state=prior_state,
+                reason=exc.reason,
+                detail=exc.detail,
+            )
+
         row = StageRun(
             ticket_id=ticket.id,
             role=Role.ARCHITECT.value,
@@ -276,11 +335,118 @@ class Architect:
             ticket_id=ticket.id,
             stage_run_id=row.id,
             spec=completion.text,
+            contract=contract,
             completion=completion,
             input_digest=digest,
             prompt_blob=prompt_blob,
             response_blob=response_blob,
         )
+
+    async def _refuse(
+        self,
+        ticket: Ticket,
+        attempt: int,
+        digest: str,
+        prompt_blob: str,
+        response_blob: str,
+        completion: Completion,
+        *,
+        prior_state: TicketState,
+        reason: str,
+        detail: str = "",
+        request: EscalationRequest | None = None,
+    ) -> DraftResult:
+        """Record an unusable answer, park the ticket, then raise.
+
+        The distinction from :meth:`_fail` is what the ticket is telling a human. A
+        failure says "something broke"; a refusal says "the model answered and the
+        answer is not something I may act on". Both park, but only a refusal can carry
+        a question worth answering, so ``request`` is what turns this into an
+        escalation instead of a dead end.
+
+        The completion is recorded in full -- tokens, cost, latency -- because the money
+        was spent regardless. An accounting that only counts successful calls is an
+        accounting that understates every ambiguous ticket.
+        """
+        text = f"spec refused: {reason}" + (f" ({detail})" if detail else "")
+        row = StageRun(
+            ticket_id=ticket.id,
+            role=Role.ARCHITECT.value,
+            attempt=attempt,
+            input_digest=digest,
+            state_from=TicketState.SPEC_DRAFTING.value
+            if prior_state is TicketState.INTAKE
+            else prior_state.value,
+            outcome=StageOutcome.ESCALATE.value,
+            model_id=completion.model_id,
+            model_family=self.settings.models.family("architect"),
+            provider=completion.provider,
+            prompt_blob=prompt_blob,
+            response_blob=response_blob,
+            input_tokens=completion.input_tokens,
+            output_tokens=completion.output_tokens,
+            usd_cost=completion.usd_cost,
+            latency_ms=completion.latency_ms,
+            error_text=text,
+            error_hash=error_hash(text),
+        )
+        self.session.add(row)
+        await self.session.flush()
+
+        await record_call(
+            self.session,
+            ticket=ticket,
+            stage_run_id=row.id,
+            role=Role.ARCHITECT.value,
+            provider=completion.provider,
+            model_id=completion.model_id,
+            input_tokens=completion.input_tokens,
+            output_tokens=completion.output_tokens,
+            usd_cost=completion.usd_cost,
+            usage={"raw_usage": completion.raw.get("usage")},
+        )
+
+        # Without a question there is nothing to ask, only something to report, so the
+        # reason becomes the escalation text and the options stay empty.
+        escalation_request = request or EscalationRequest(
+            kind=EscalationKind.BLOCKER,
+            question=f"The Architect could not turn this ticket into a runnable spec: {text}",
+            options=["Rewrite the ticket with the missing detail", "Close the ticket"],
+            recommendation="Rewrite the ticket with the missing detail",
+        )
+        escalation = await raise_escalation(
+            self.session,
+            ticket_id=ticket.id,
+            request=escalation_request,
+            context={
+                "reason": reason,
+                "detail": detail,
+                "response_blob": response_blob,
+                "model_id": completion.model_id,
+            },
+        )
+
+        # The ticket may already be parked -- a retried ambiguous stage re-runs from
+        # SPEC_DRAFTING after a human bounce, but a second refusal must not try to walk
+        # BLOCKED_HUMAN -> BLOCKED_HUMAN, which the state machine has no edge for.
+        if TicketState(ticket.status) is not TicketState.BLOCKED_HUMAN:
+            await self.tickets.transition(
+                ticket.id,
+                TicketState.BLOCKED_HUMAN,
+                actor=Role.ARCHITECT.value,
+                reason=text[:500],
+                blocked_reason=reason,
+                last_error_hash=error_hash(text),
+                last_error_text=text,
+            )
+
+        if request is not None:
+            raise ArchitectEscalated(
+                f"architect escalated ticket {ticket.id}: {reason}",
+                escalation_id=escalation.id,
+                request=request,
+            ) from None
+        raise ArchitectError(f"architect refused spec for ticket {ticket.id}: {text}")
 
     async def _next_attempt(self, ticket_id: str) -> int:
         """1-based attempt number for this role on this ticket.
@@ -362,6 +528,9 @@ class Architect:
                 TicketState.BLOCKED_HUMAN,
                 actor=Role.ARCHITECT.value,
                 reason=text[:500],
+                blocked_reason=text[:500],
+                last_error_hash=error_hash(text),
+                last_error_text=text,
             )
         raise ArchitectError(f"architect failed on ticket {ticket.id}: {text}") from exc
 
@@ -369,6 +538,7 @@ class Architect:
 __all__ = [
     "Architect",
     "ArchitectError",
+    "ArchitectEscalated",
     "DraftResult",
     "build_prompt",
     "estimate_call_usd",

@@ -13,24 +13,80 @@ import os
 import pytest
 from sqlalchemy import select
 from studio_core.config import load_settings
-from studio_core.enums import Role, StageOutcome, TicketState
+from studio_core.enums import EscalationStatus, Role, StageOutcome, TicketState
 from studio_core.errors import BudgetExceededError, ProviderError, RateLimitedError
-from studio_db import AuditLog, Blob, CostLedger, Database, Repository, StageRun, sqlite_memory
+from studio_db import (
+    AuditLog,
+    Blob,
+    CostLedger,
+    Database,
+    Escalation,
+    Repository,
+    StageRun,
+    sqlite_memory,
+)
 from studio_db.blobstore import BlobStore
-from studio_employees.architect import Architect, ArchitectError, build_prompt, input_digest
+from studio_employees.architect import (
+    Architect,
+    ArchitectError,
+    ArchitectEscalated,
+    build_prompt,
+    input_digest,
+)
 from studio_orchestrator.budget import record_call
 from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import Completion
 from studio_routing.retry import RetryPolicy
 
-SPEC = "1. The endpoint returns 429 when the bucket is empty.\n   Check: curl -i shows 429."
+# A well-formed answer, in the shape ``architect.j2`` asks for. It is JSON rather than
+# prose because D-2.2 makes the schema the contract: an answer that cannot be parsed is
+# refused, so a prose fixture here would only be testing the old leniency.
+SPEC = """{
+  "goal": "Return 429 with Retry-After when the token bucket is empty",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Requests beyond the refill rate receive 429",
+      "observable_check": "curl -i shows 429 once the bucket empties"
+    },
+    {
+      "id": "R2",
+      "text": "The 429 carries a numeric Retry-After header",
+      "observable_check": "unit test asserts the header is present and numeric"
+    }
+  ],
+  "allowed_paths": ["packages/core/src/studio_core/ratelimit.py"],
+  "out_of_scope": ["authentication"],
+  "assumptions": ["the bucket is keyed per API token"],
+  "risk_lane": "L1",
+  "risk_tier": "medium",
+  "split_required": false,
+  "test_plan": ["tests/unit/test_ratelimit.py::test_429_when_bucket_empty"]
+}"""
+
+
+# A question instead of a spec: the shape that must park the ticket, not guess.
+AMBIGUOUS = """{
+  "kind": "SPEC_AMBIGUITY",
+  "question": "Should the limit be per API token or per client IP?",
+  "options": ["Per API token", "Per client IP"],
+  "recommendation": "Per API token",
+  "recommended_index": 0
+}"""
 
 
 class StubProvider:
     """Returns a canned completion and counts calls, so retries are observable."""
 
-    def __init__(self, *, fail_with: Exception | None = None, throttle_first: int = 0) -> None:
+    def __init__(
+        self,
+        *,
+        text: str = SPEC,
+        fail_with: Exception | None = None,
+        throttle_first: int = 0,
+    ) -> None:
         self.calls = 0
+        self.text = text
         self.fail_with = fail_with
         self.throttle_first = throttle_first
 
@@ -43,7 +99,7 @@ class StubProvider:
         if self.fail_with is not None:
             raise self.fail_with
         return Completion(
-            text=SPEC,
+            text=self.text,
             model_id="stub-model",
             provider="stub",
             input_tokens=1200,
@@ -261,6 +317,130 @@ class TestFailure:
 
         async with db.session() as sess:
             assert (await sess.execute(select(StageRun))).scalars().all() == []
+
+
+class TestRefusal:
+    """D-2.2 -- the verify condition: a vague ticket blocks, it does not guess."""
+
+    async def test_ambiguous_ticket_parks_without_a_spec(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        """The whole point of the stage: a question stops the ticket, a guess does not.
+
+        A spec invented to fill this gap would be indistinguishable from one produced
+        from knowledge, so what is asserted here is the absence of a spec -- the ticket
+        is parked and the human has the question in front of them.
+        """
+        async with db.session() as sess:
+            with pytest.raises(ArchitectEscalated) as exc:
+                await _architect(sess, tmp_path, StubProvider(text=AMBIGUOUS)).run(ticket)
+            await sess.flush()
+            assert exc.value.request.question.startswith("Should the limit be")
+
+        async with db.session() as sess:
+            t = await TicketService(sess).get(ticket)
+            assert t.status == TicketState.BLOCKED_HUMAN.value
+            assert t.blocked_reason is not None
+            assert t.last_error_hash is not None
+
+            # The stage run says escalated, not failed: a human reading history should
+            # be able to tell "asked" from "broke".
+            row = (await sess.execute(select(StageRun))).scalars().one()
+            assert row.outcome == StageOutcome.ESCALATE.value
+            assert row.state_to is None, "an escalated run must not claim it reached review"
+
+            escalation = (await sess.execute(select(Escalation))).scalars().one()
+            assert escalation.kind == "SPEC_AMBIGUITY"
+            assert escalation.status == EscalationStatus.OPEN.value
+            assert [o["text"] for o in escalation.options] == ["Per API token", "Per client IP"]
+            assert escalation.context["recommended_index"] == 0
+
+    async def test_refusal_still_charges_the_ledger(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        """The call happened, so the spend is real -- an uncharged refusal misreports cost."""
+        async with db.session() as sess:
+            with pytest.raises(ArchitectEscalated):
+                await _architect(sess, tmp_path, StubProvider(text=AMBIGUOUS)).run(ticket)
+            await sess.commit()
+
+        async with db.session() as sess:
+            ledger = (await sess.execute(select(CostLedger))).scalars().one()
+            assert float(ledger.usd_cost) == pytest.approx(0.031)
+            t = await TicketService(sess).get(ticket)
+            assert float(t.cost_spent_usd) == pytest.approx(0.031)
+
+    async def test_malformed_answer_is_refused_not_parked_as_ambiguity(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        """Prose is a broken answer, not a question: it gets a reason, not an apology."""
+        async with db.session() as sess:
+            with pytest.raises(ArchitectError) as exc:
+                await _architect(
+                    sess, tmp_path, StubProvider(text="I will add rate limiting.")
+                ).run(ticket)
+            assert not isinstance(exc.value, ArchitectEscalated)
+
+        async with db.session() as sess:
+            row = (await sess.execute(select(StageRun))).scalars().one()
+            assert row.outcome == StageOutcome.ESCALATE.value
+            assert "NOT_JSON" in (row.error_text or "")
+            # Still answerable: the reason is escalated as a BLOCKER so the ticket has a
+            # queue entry rather than only a log line.
+            escalation = (await sess.execute(select(Escalation))).scalars().one()
+            assert escalation.kind == "BLOCKER"
+
+    async def test_l0_path_in_spec_is_refused(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        """A schema-valid spec that reaches into prod is still refused (DS-01)."""
+        prod_spec = SPEC.replace("packages/core/src/studio_core/ratelimit.py", "infra/prod/main.tf")
+        async with db.session() as sess:
+            with pytest.raises(ArchitectError):
+                await _architect(sess, tmp_path, StubProvider(text=prod_spec)).run(ticket)
+
+        async with db.session() as sess:
+            row = (await sess.execute(select(StageRun))).scalars().one()
+            assert "LANE_REQUIRES_HUMAN" in (row.error_text or "")
+            escalation = (await sess.execute(select(Escalation))).scalars().one()
+            assert escalation.context["reason"] == "LANE_REQUIRES_HUMAN"
+
+    async def test_repeated_refusal_keeps_one_open_escalation(
+        self, db: Database, ticket: str, tmp_path: object
+    ) -> None:
+        """A retried stage must not stack identical questions for the human to triage."""
+        async with db.session() as sess:
+            with pytest.raises(ArchitectEscalated):
+                await _architect(sess, tmp_path, StubProvider(text=AMBIGUOUS)).run(ticket)
+            await sess.commit()
+
+        async with db.session() as sess:
+            # A human bounce sends the ticket back to drafting, as SPEC_REVIEW ->
+            # SPEC_DRAFTING allows; the second refusal must not open a second question.
+            await TicketService(sess).transition(
+                ticket,
+                TicketState.SPEC_DRAFTING,
+                actor=Role.HUMAN.value,
+                reason="answered, please redraft",
+            )
+            await sess.commit()
+
+        async with db.session() as sess:
+            with pytest.raises(ArchitectEscalated):
+                await _architect(sess, tmp_path, StubProvider(text=AMBIGUOUS)).run(ticket)
+            await sess.flush()
+
+        async with db.session() as sess:
+            open_rows = (
+                (
+                    await sess.execute(
+                        select(Escalation).where(Escalation.status == EscalationStatus.OPEN.value)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(open_rows) == 1
 
 
 class TestBlobStore:
