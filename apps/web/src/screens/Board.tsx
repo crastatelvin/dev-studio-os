@@ -97,14 +97,26 @@ function TicketCard({
   );
 }
 
-export function Board({ onOpenCockpit }: { readonly onOpenCockpit: (ticketId: string) => void }) {
+export function Board({
+  onOpenCockpit,
+  onNewTicket,
+  repoId,
+  refreshKey = 0,
+}: {
+  readonly onOpenCockpit: (ticketId: string) => void;
+  readonly onNewTicket: () => void;
+  readonly repoId: string | null;
+  readonly refreshKey?: number;
+}) {
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetchTickets()
+    setLoading(true);
+    setError(null);
+    fetchTickets(repoId ? { repoId } : {})
       .then((rows) => {
         if (active) setTickets(rows);
       })
@@ -117,7 +129,7 @@ export function Board({ onOpenCockpit }: { readonly onOpenCockpit: (ticketId: st
     return () => {
       active = false;
     };
-  }, []);
+  }, [repoId, refreshKey]);
 
   const load = useMemo(() => reviewLoad(tickets), [tickets]);
   const byLane = useMemo(() => ticketsByLane(tickets), [tickets]);
@@ -141,7 +153,7 @@ export function Board({ onOpenCockpit }: { readonly onOpenCockpit: (ticketId: st
             <span className="stat-chip-label">Spend</span>
             <strong>${spend.toFixed(2)}</strong>
           </div>
-          <button type="button" className="btn btn-primary" disabled title="Demo builds use scripted ticket creation">
+          <button type="button" className="btn btn-primary" onClick={onNewTicket}>
             <Plus size={15} weight="bold" />
             New ticket
           </button>

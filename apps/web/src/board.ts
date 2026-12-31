@@ -1,5 +1,7 @@
 /** Screen 1 — Studio Flow Board (D-3.4): seven lanes, WIP review load, live cost. */
 
+import { apiFetch } from "./lib/api";
+
 export interface TicketRow {
   readonly id: string;
   readonly title: string;
@@ -46,10 +48,33 @@ export function dollars(ticket: TicketRow): string {
   return `$${ticket.cost_spent_usd.toFixed(4)} / $${ticket.max_cost_usd.toFixed(2)}`;
 }
 
-export async function fetchTickets(base = ""): Promise<TicketRow[]> {
-  const response = await fetch(`${base}/api/v1/tickets`);
-  if (!response.ok) return [];
-  return (await response.json()) as TicketRow[];
+export interface TicketFilters {
+  readonly repoId?: string | null;
+  readonly state?: string;
+  readonly lane?: string;
+  readonly risk?: string;
+  readonly q?: string;
+  readonly sort?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export function ticketQuery(filters: TicketFilters = {}): string {
+  const params = new URLSearchParams();
+  if (filters.repoId) params.set("repo_id", filters.repoId);
+  if (filters.state) params.set("state", filters.state);
+  if (filters.lane) params.set("lane", filters.lane);
+  if (filters.risk) params.set("risk_tier", filters.risk);
+  if (filters.q) params.set("q", filters.q);
+  if (filters.sort) params.set("sort", filters.sort);
+  if (filters.limit) params.set("limit", String(filters.limit));
+  if (filters.offset) params.set("offset", String(filters.offset));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+export async function fetchTickets(filters: TicketFilters = {}): Promise<TicketRow[]> {
+  return apiFetch<TicketRow[]>("/api/v1/tickets" + ticketQuery(filters), { method: "GET" });
 }
 
 export function renderBoard(root: HTMLElement, tickets: ReadonlyArray<TicketRow>): void {

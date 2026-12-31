@@ -180,15 +180,153 @@ export const METRICS = {
   total_cost_usd: 0.5413,
 };
 
-export async function mockStudio(page: Page): Promise<void> {
+export const REPOSITORIES = [
+  {
+    id: "repo-1",
+    name: "Atlas web",
+    local_path: "/srv/work/atlas-web",
+    default_branch: "main",
+    github_full_name: "acme/atlas-web",
+    budget_ceiling_usd: 25,
+    reviewer_assignee: "Priya",
+    tickets_total: 3,
+    tickets_active: 1,
+    cost_spent_usd: 0.5413,
+  },
+  {
+    id: "repo-2",
+    name: "Billing API",
+    local_path: "/srv/work/billing-api",
+    default_branch: "main",
+    github_full_name: null,
+    budget_ceiling_usd: null,
+    reviewer_assignee: null,
+    tickets_total: 0,
+    tickets_active: 0,
+    cost_spent_usd: 0,
+  },
+];
+
+export const ME_OPERATOR = {
+  authenticated: true,
+  actor: "human",
+  display_name: "Dev Crasta",
+  email: null,
+  auth_method: "operator",
+  roles: ["admin"],
+  capabilities: ["read", "write", "approve", "halt", "manage_repositories", "manage_settings"],
+  oidc_enabled: false,
+  operator_name: "Dev Crasta",
+};
+
+export const ME_GUEST = {
+  authenticated: false,
+  actor: "guest",
+  display_name: "Read-only viewer",
+  email: null,
+  auth_method: "none",
+  roles: ["viewer"],
+  capabilities: ["read"],
+  oidc_enabled: false,
+  operator_name: "Dev Crasta",
+};
+
+export const HEALTH_OK = {
+  status: "ok",
+  database: true,
+  audit_chain_ok: true,
+  audit_detail: "",
+  config_violations: [],
+  version: "0.1.0",
+};
+
+export interface MockOptions {
+  readonly authenticated?: boolean;
+  readonly halted?: boolean;
+  readonly healthFail?: boolean;
+}
+
+export async function mockStudio(page: Page, options: MockOptions = {}): Promise<void> {
+  let authenticated = options.authenticated ?? false;
+  let halted = options.halted ?? false;
+  let haltReason: string | null = halted ? "Cost review" : null;
+  const studioState = () => ({
+    halted,
+    reason: halted ? haltReason : null,
+    changed_by: halted ? "human" : null,
+    changed_at: halted ? "2026-12-31T00:00:00Z" : null,
+    seq: halted ? 12 : null,
+  });
   await page.routeWebSocket(/\/ws/, () => {});
   await page.route("**/api/v1/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const hasHumanToken = (route.request().headers()["authorization"] ?? "").startsWith("Bearer ");
+    const operator = hasHumanToken;
+    let body: Record<string, unknown> = {};
+    try {
+      const parsed = route.request().postDataJSON() as unknown;
+      if (typeof parsed === "object" && parsed !== null) body = parsed as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
 
-    if (path === "/api/v1/tickets") return json(TICKETS);
+    if (path === "/api/v1/me") return json(operator ? ME_OPERATOR : ME_GUEST);
+    if (path === "/api/v1/healthz") {
+      if (options.healthFail) return json({ code: "studio.offline", message: "Database offline" }, 503);
+      return json(HEALTH_OK);
+    }
+    if (path === "/api/v1/studio/state") return json(studioState());
+    if (path === "/api/v1/studio/halt" || path === "/api/v1/studio/resume") {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      halted = path.endsWith("/halt");
+      haltReason = halted ? String(body.reason ?? "Paused from the studio floor") : String(body.reason ?? "Resumed");
+      return json(studioState());
+    }
+    if (path === "/api/v1/repositories") {
+      if (route.request().method() === "POST") {
+        if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+        return json({
+          id: "repo-new",
+          name: String(body.name ?? "New repo"),
+          local_path: String(body.local_path ?? ""),
+          default_branch: String(body.default_branch ?? "main"),
+          github_full_name: body.github_full_name ?? null,
+          budget_ceiling_usd: null,
+          reviewer_assignee: null,
+          tickets_total: 0,
+          tickets_active: 0,
+          cost_spent_usd: 0,
+        });
+      }
+      return json(REPOSITORIES);
+    }
+    if (path.startsWith("/api/v1/repositories/")) {
+      if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+      const existing = REPOSITORIES.find((repo) => path.endsWith("/" + repo.id)) ?? REPOSITORIES[0];
+      return json({
+        ...existing,
+        budget_ceiling_usd: body.budget_ceiling_usd ?? existing?.budget_ceiling_usd ?? null,
+        reviewer_assignee: body.reviewer_assignee ?? existing?.reviewer_assignee ?? null,
+      });
+    }
+    if (path === "/api/v1/tickets") {
+      if (route.request().method() === "POST") {
+        if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);
+        return json({
+          ...TICKETS[2],
+          id: "ticket-new",
+          title: String(body.title ?? "New ticket"),
+          status: "INTAKE",
+          cost_spent_usd: 0,
+          max_cost_usd: Number(body.max_cost_usd ?? 2.5),
+          branch_name: null,
+        });
+      }
+      return json(TICKETS);
+    }
     if (path === "/api/v1/tickets/ticket-1") return json(TICKET_DETAIL);
     if (path === "/api/v1/tickets/ticket-1/spec") return json(SPEC);
     if (path === "/api/v1/tickets/ticket-1/diff") return json({ diff: DIFF_TEXT });

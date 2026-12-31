@@ -1,0 +1,102 @@
+export const HUMAN_TOKEN_KEY = "studio.humanToken";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly detail: unknown;
+  readonly requiresAuth: boolean;
+
+  constructor(message: string, status: number, code: string, detail: unknown = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+    this.requiresAuth = status === 401 || status === 403;
+  }
+}
+
+export function getHumanToken(): string {
+  try {
+    return window.localStorage.getItem(HUMAN_TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setHumanToken(token: string | null): void {
+  try {
+    if (token && token.trim()) window.localStorage.setItem(HUMAN_TOKEN_KEY, token.trim());
+    else window.localStorage.removeItem(HUMAN_TOKEN_KEY);
+  } catch {
+    // A locked-down browser without storage still works for this tab via explicit headers.
+  }
+}
+
+export function hasHumanToken(): boolean {
+  return getHumanToken().length > 0;
+}
+
+export interface ApiRequestInit extends Omit<RequestInit, "body"> {
+  body?: unknown;
+  auth?: boolean;
+}
+
+function messageFromPayload(payload: unknown, fallback: string): { message: string; code: string } {
+  if (typeof payload === "object" && payload !== null) {
+    const record = payload as Record<string, unknown>;
+    const message = typeof record.message === "string" ? record.message : fallback;
+    const code = typeof record.code === "string" ? record.code : "studio.error";
+    return { message, code };
+  }
+  if (typeof payload === "string" && payload.trim()) return { message: payload, code: "studio.error" };
+  return { message: fallback, code: "studio.error" };
+}
+
+export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const token = getHumanToken();
+  if (init.auth !== false && token && !headers.has("Authorization")) {
+    headers.set("Authorization", "Bearer " + token);
+  }
+  const { body: rawBody, ...requestRest } = init;
+  const requestInit: RequestInit = { ...requestRest, headers };
+  if (rawBody !== undefined) requestInit.body = JSON.stringify(rawBody);
+  let response: Response;
+  try {
+    response = await fetch(path, requestInit);
+  } catch (error) {
+    throw new ApiError(
+      error instanceof Error ? error.message : "Network unavailable",
+      0,
+      "studio.network",
+    );
+  }
+  if (!response.ok) {
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    const { message, code } = messageFromPayload(payload, "Request failed (" + response.status + ")");
+    throw new ApiError(message, response.status, code, payload);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  return apiFetch<T>(path, { method: "GET" });
+}
+
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return apiFetch<T>(path, { method: "POST", body });
+}
+
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(path, { method: "PATCH", body });
+}

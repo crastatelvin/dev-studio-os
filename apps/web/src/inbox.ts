@@ -1,5 +1,7 @@
 /** Screen 3 — Escalation Inbox at /inbox (D-3.6): answer the studio's open questions. */
 
+import { apiFetch } from "./lib/api";
+
 export interface EscalationRow {
   readonly id: string;
   readonly ticket_id: string;
@@ -10,20 +12,21 @@ export interface EscalationRow {
   readonly status: string;
 }
 
-export async function fetchEscalations(): Promise<EscalationRow[]> {
-  const response = await fetch("/api/v1/escalations?status=open");
-  return response.ok ? ((await response.json()) as EscalationRow[]) : [];
+export async function fetchEscalations(status = "open"): Promise<EscalationRow[]> {
+  return apiFetch<EscalationRow[]>(
+    `/api/v1/escalations?status=${encodeURIComponent(status)}`,
+    { method: "GET" },
+  );
 }
 
 export async function answerEscalation(
-  id: string, answer: string, answeredBy: string, token: string
+  id: string, answer: string, answeredBy: string, _token?: string
 ): Promise<boolean> {
-  const response = await fetch(`/api/v1/escalations/${encodeURIComponent(id)}/answer`, {
+  await apiFetch(`/api/v1/escalations/${encodeURIComponent(id)}/answer`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ answer, answered_by: answeredBy }),
+    body: { answer, answered_by: answeredBy },
   });
-  return response.ok;
+  return true;
 }
 
 export function recommendationOf(row: EscalationRow): string | null {

@@ -9,15 +9,28 @@ import {
   Tray,
   UsersThree,
 } from "@phosphor-icons/react";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import { NAV, parseRoute, routePath, type Route } from "./router";
 import { fetchEscalations } from "./inbox";
 import { QuickJump } from "./components/QuickJump";
+import { AuthDialog } from "./components/AuthDialog";
+import { HaltDialog } from "./components/HaltDialog";
+import { HoldToHalt } from "./components/HoldToHalt";
+import { NewTicketDialog } from "./components/NewTicketDialog";
+import { ShortcutSheet } from "./components/ShortcutSheet";
+import { WorkspaceMenu } from "./components/WorkspaceMenu";
 import { Board } from "./screens/Board";
 import { Cockpit } from "./screens/Cockpit";
 import { Inbox } from "./screens/Inbox";
 import { Team } from "./screens/Team";
 import { Metrics } from "./screens/Metrics";
+import { Repositories } from "./screens/Repositories";
+import { Settings } from "./screens/Settings";
+import { Onboarding } from "./screens/Onboarding";
+import { ANONYMOUS_ME, can, fetchMe, type Me } from "./lib/me";
+import { fetchRepositories, type Repository } from "./lib/repos";
+import { fetchHealth, fetchStudioState, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
+import { setHumanToken } from "./lib/api";
 
 const ROUTE_TITLE: Record<Route["name"], string> = {
   board: "Studio Floor",
@@ -25,10 +38,13 @@ const ROUTE_TITLE: Record<Route["name"], string> = {
   inbox: "Escalation Inbox",
   team: "Team & Eval Lab",
   metrics: "DORA & Audit",
+  repositories: "Repositories",
+  settings: "Settings",
+  onboarding: "Setup checklist",
 };
 
 const NAV_META: Record<
-  Exclude<Route["name"], "cockpit">,
+  "board" | "inbox" | "team" | "metrics",
   { label: string; icon: typeof SquaresFour }
 > = {
   board: { label: "Studio Floor", icon: SquaresFour },
@@ -37,36 +53,94 @@ const NAV_META: Record<
   metrics: { label: "Trust", icon: ChartLineUp },
 };
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "The studio API could not complete that request.";
+}
+
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [connection, setConnection] = useState<"local" | "connecting" | "live">("local");
   const [inboxCount, setInboxCount] = useState(0);
+  const [me, setMe] = useState<Me>(ANONYMOUS_ME);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
+  const [repos, setRepos] = useState<Repository[]>([]);
+  const [activeRepoId, setActiveRepoId] = useState<string | null>(() => window.localStorage.getItem("studio.activeRepoId"));
+  const [studioState, setStudioState] = useState<StudioState>(RUNNING_STATE);
+  const [boardRefresh, setBoardRefresh] = useState(0);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [newTicketOpen, setNewTicketOpen] = useState(false);
+  const [haltMode, setHaltMode] = useState<"halt" | "resume" | null>(null);
+  const [haltBusy, setHaltBusy] = useState(false);
+  const [haltError, setHaltError] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const navigate = useCallback((next: Route) => {
     window.history.pushState({}, "", routePath(next));
     setRoute(next);
   }, []);
 
+  const refreshInbox = useCallback(() => {
+    fetchEscalations()
+      .then((rows) => setInboxCount(rows.length))
+      .catch(() => setInboxCount(0));
+  }, []);
+
+  const refreshRepos = useCallback(() => {
+    fetchRepositories()
+      .then((rows) => setRepos(rows))
+      .catch(() => undefined);
+  }, []);
+
+  const refreshStudio = useCallback(() => {
+    fetchStudioState()
+      .then((state) => setStudioState(state))
+      .catch(() => undefined);
+  }, []);
+
+  const refreshHealth = useCallback(() => {
+    fetchHealth()
+      .then((next) => {
+        setHealth(next);
+        setApiState("online");
+      })
+      .catch(() => setApiState("offline"));
+  }, []);
+
   useEffect(() => {
     let active = true;
-    const refresh = () => {
-      fetchEscalations()
-        .then((rows) => {
-          if (active) setInboxCount(rows.length);
-        })
-        .catch(() => {
-          if (active) setInboxCount(0);
-        });
-    };
-    refresh();
-    window.addEventListener("studio:escalations", refresh);
+    fetchMe()
+      .then((next) => { if (active) setMe(next); })
+      .catch(() => { if (active) setMe(ANONYMOUS_ME); });
+    refreshHealth();
+    refreshStudio();
+    refreshRepos();
+    refreshInbox();
+    const healthTimer = window.setInterval(refreshHealth, 30_000);
     return () => {
       active = false;
-      window.removeEventListener("studio:escalations", refresh);
+      window.clearInterval(healthTimer);
     };
-  }, []);
+  }, [refreshHealth, refreshStudio, refreshRepos, refreshInbox]);
+
+  useEffect(() => {
+    const onInbox = () => refreshInbox();
+    const onTickets = () => setBoardRefresh((value) => value + 1);
+    const onRepos = () => refreshRepos();
+    const onStudio = () => refreshStudio();
+    window.addEventListener("studio:escalations", onInbox);
+    window.addEventListener("studio:tickets", onTickets);
+    window.addEventListener("studio:repositories", onRepos);
+    window.addEventListener("studio:state", onStudio);
+    return () => {
+      window.removeEventListener("studio:escalations", onInbox);
+      window.removeEventListener("studio:tickets", onTickets);
+      window.removeEventListener("studio:repositories", onRepos);
+      window.removeEventListener("studio:state", onStudio);
+    };
+  }, [refreshInbox, refreshRepos, refreshStudio]);
 
   useEffect(() => {
     const onPop = () => setRoute(parseRoute(window.location.pathname));
@@ -77,7 +151,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
         if (event.key === "Escape") setQuickJumpOpen(false);
         return;
       }
@@ -95,7 +169,11 @@ export function App() {
       if (event.key === "2") navigate({ name: "inbox" });
       if (event.key === "3") navigate({ name: "metrics" });
       if (event.key === "4") navigate({ name: "team" });
-      if (event.key === "Escape") setQuickJumpOpen(false);
+      if (event.key === "?") setShortcutsOpen((value) => !value);
+      if (event.key === "Escape") {
+        setQuickJumpOpen(false);
+        setShortcutsOpen(false);
+      }
       if (event.key === "[") setCollapsed((value) => !value);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -103,6 +181,10 @@ export function App() {
   }, [navigate]);
 
   useEffect(() => {
+    if (!me.authenticated) {
+      setConnection("local");
+      return;
+    }
     const token = window.localStorage.getItem("studio.humanToken") ?? "";
     if (!token) return;
     let cancelled = false;
@@ -122,6 +204,18 @@ export function App() {
         socket.addEventListener("open", () => setConnection("live"));
         socket.addEventListener("close", () => setConnection("local"));
         socket.addEventListener("error", () => setConnection("local"));
+        socket.addEventListener("message", (event) => {
+          try {
+            const parsed = JSON.parse(String(event.data)) as { type?: string; event?: string };
+            const kind = parsed.type ?? parsed.event ?? "";
+            if (kind.includes("ticket")) window.dispatchEvent(new CustomEvent("studio:tickets"));
+            if (kind.includes("escalation") || kind.includes("decision")) window.dispatchEvent(new CustomEvent("studio:escalations"));
+            if (kind.includes("studio")) window.dispatchEvent(new CustomEvent("studio:state"));
+            if (kind.includes("repo")) window.dispatchEvent(new CustomEvent("studio:repositories"));
+          } catch {
+            /* ignore non-JSON frames */
+          }
+        });
       })
       .catch(() => {
         if (!cancelled) setConnection("local");
@@ -130,9 +224,74 @@ export function App() {
       cancelled = true;
       socket?.close();
     };
+  }, [me.authenticated]);
+
+  const selectRepo = useCallback((repoId: string | null) => {
+    setActiveRepoId(repoId);
+    if (repoId) window.localStorage.setItem("studio.activeRepoId", repoId);
+    else window.localStorage.removeItem("studio.activeRepoId");
   }, []);
 
+  const handleSignOut = useCallback(() => {
+    setHumanToken(null);
+    setMe(ANONYMOUS_ME);
+    setConnection("local");
+    toast.success("Signed out. The studio is read-only again.");
+  }, []);
+
+  function requestNewTicket() {
+    if (!can(me, "write")) {
+      setAuthOpen(true);
+      toast.info("Sign in to open a ticket.");
+      return;
+    }
+    setNewTicketOpen(true);
+  }
+
+  function requestHalt() {
+    if (!can(me, "halt")) {
+      if (!me.authenticated) {
+        setAuthOpen(true);
+        toast.info("Sign in to pause the studio.");
+      } else {
+        toast.error("Your account does not have permission to pause the studio.");
+      }
+      return;
+    }
+    setHaltError(null);
+    setHaltMode("halt");
+  }
+
+  function requestResume() {
+    if (!can(me, "halt")) {
+      if (!me.authenticated) setAuthOpen(true);
+      else toast.error("Your account does not have permission to resume the studio.");
+      return;
+    }
+    setHaltError(null);
+    setHaltMode("resume");
+  }
+
+  async function confirmHalt(reason: string) {
+    if (!haltMode) return;
+    setHaltBusy(true);
+    setHaltError(null);
+    try {
+      const next = haltMode === "halt" ? await haltStudio(reason) : await resumeStudio(reason);
+      setStudioState(next);
+      setHaltMode(null);
+      toast.success(next.halted ? "Studio paused. No new work will be claimed." : "Studio resumed. Queued work can flow again.");
+    } catch (error) {
+      setHaltError(errorMessage(error));
+    } finally {
+      setHaltBusy(false);
+    }
+  }
+
+  const activeRepo = repos.find((repo) => repo.id === activeRepoId) ?? null;
   const routeLabel = route.name === "cockpit" ? `CASE / ${route.ticketId.slice(0, 8)}` : ROUTE_TITLE[route.name];
+  const operatorInitial = me.authenticated ? (me.display_name || "H").slice(0, 1).toUpperCase() : "R";
+  const operatorSub = me.authenticated ? (me.roles.includes("admin") ? "Human operator" : "Human reviewer") : "Read-only viewer";
 
   return (
     <div className={`app-shell${collapsed ? " is-collapsed" : ""}`}>
@@ -150,14 +309,13 @@ export function App() {
           </div>
         </div>
 
-        <div className="workspace-switcher">
-          <div className="workspace-orb" aria-hidden="true" />
-          <div className="workspace-copy">
-            <span className="workspace-label">Workspace</span>
-            <span className="workspace-name">atelier / local</span>
-          </div>
-          <span className="workspace-status" aria-hidden="true" />
-        </div>
+        <WorkspaceMenu
+          repos={repos}
+          activeRepoId={activeRepoId}
+          onSelect={selectRepo}
+          onManage={() => navigate({ name: "repositories" })}
+          onOnboarding={() => navigate({ name: "onboarding" })}
+        />
 
         <nav className="side-nav" aria-label="Primary">
           {NAV.map((item) => {
@@ -186,24 +344,23 @@ export function App() {
         <div className="sidebar-spacer" />
 
         <div className="sidebar-bottom">
+          <HoldToHalt
+            halted={studioState.halted}
+            busy={haltBusy}
+            onRequestHalt={requestHalt}
+            onResume={requestResume}
+          />
           <button
             type="button"
-            className="halt-button"
-            onClick={() => setQuickJumpOpen(false)}
+            className="operator"
+            onClick={() => (me.authenticated ? navigate({ name: "settings" }) : setAuthOpen(true))}
           >
-            <span className="halt-dot" />
-            <span>
-              <strong>Hold to halt</strong>
-              <small>emergency studio pause</small>
-            </span>
-          </button>
-          <div className="operator">
-            <div className="operator-avatar">DC</div>
+            <div className="operator-avatar">{operatorInitial}</div>
             <div className="operator-copy">
-              <strong>Dev Crasta</strong>
-              <small>Human lead</small>
+              <strong>{me.display_name}</strong>
+              <small>{operatorSub}</small>
             </div>
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -222,6 +379,12 @@ export function App() {
               <span>Studio</span>
               <span className="crumb-sep">/</span>
               <strong>{routeLabel}</strong>
+              {activeRepo && route.name === "board" && (
+                <>
+                  <span className="crumb-sep">/</span>
+                  <span>{activeRepo.name}</span>
+                </>
+              )}
             </div>
           </div>
           <div className="topbar-right">
@@ -240,17 +403,72 @@ export function App() {
         </header>
 
         <main id="main-content" className="page" tabIndex={-1}>
+          <div className="global-banner-stack" aria-live="polite">
+            {apiState === "offline" && (
+              <div className="global-banner error-banner" role="alert">
+                <strong>Studio API unreachable.</strong> The screens below may be stale. Retrying automatically.
+                <button type="button" className="banner-action" onClick={refreshHealth}>Retry now</button>
+              </div>
+            )}
+            {health && !health.audit_chain_ok && (
+              <div className="global-banner error-banner" role="alert">
+                <strong>Audit chain is broken.</strong> {health.audit_detail}
+              </div>
+            )}
+            {studioState.halted && (
+              <div className="global-banner halt-banner" role="status">
+                <strong>Studio paused.</strong> New work is not being claimed.
+                {studioState.reason ? " Reason: " + studioState.reason : ""}
+                <button type="button" className="banner-action" onClick={requestResume}>Resume studio</button>
+              </div>
+            )}
+          </div>
           <motion.div
             key={route.name === "cockpit" ? route.ticketId : route.name}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
-            {route.name === "board" && <Board onOpenCockpit={(ticketId) => navigate({ name: "cockpit", ticketId })} />}
+            {route.name === "board" && (
+              <Board
+                onOpenCockpit={(ticketId) => navigate({ name: "cockpit", ticketId })}
+                onNewTicket={requestNewTicket}
+                repoId={activeRepoId}
+                refreshKey={boardRefresh}
+              />
+            )}
             {route.name === "cockpit" && <Cockpit ticketId={route.ticketId} />}
             {route.name === "inbox" && <Inbox />}
             {route.name === "team" && <Team />}
             {route.name === "metrics" && <Metrics />}
+            {route.name === "repositories" && (
+              <Repositories
+                activeRepoId={activeRepoId}
+                onChoose={(repoId) => { selectRepo(repoId); toast.success("Workspace switched."); navigate({ name: "board" }); }}
+                onChanged={refreshRepos}
+              />
+            )}
+            {route.name === "settings" && (
+              <Settings
+                me={me}
+                health={health}
+                apiState={apiState}
+                socketState={connection === "live" ? "live" : connection === "connecting" ? "connecting" : "offline"}
+                onSignIn={() => setAuthOpen(true)}
+                onSignOut={handleSignOut}
+                onOpenRepositories={() => navigate({ name: "repositories" })}
+              />
+            )}
+            {route.name === "onboarding" && (
+              <Onboarding
+                me={me}
+                health={health}
+                repos={repos}
+                onSignIn={() => setAuthOpen(true)}
+                onOpenRepositories={() => navigate({ name: "repositories" })}
+                onOpenBoard={() => navigate({ name: "board" })}
+              />
+            )}
           </motion.div>
         </main>
 
@@ -285,6 +503,32 @@ export function App() {
           }}
         />
       )}
+      <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <AuthDialog
+        open={authOpen}
+        oidcEnabled={me.oidc_enabled}
+        onClose={() => setAuthOpen(false)}
+        onSignedIn={(next) => {
+          setMe(next);
+          refreshStudio();
+          toast.success("Signed in as " + next.display_name + ".");
+        }}
+      />
+      <NewTicketDialog
+        open={newTicketOpen}
+        onClose={() => setNewTicketOpen(false)}
+        repos={repos}
+        defaultRepoId={activeRepoId}
+        onCreated={() => setBoardRefresh((value) => value + 1)}
+      />
+      <HaltDialog
+        open={haltMode !== null}
+        mode={haltMode ?? "halt"}
+        busy={haltBusy}
+        error={haltError}
+        onClose={() => { if (!haltBusy) { setHaltMode(null); setHaltError(null); } }}
+        onConfirm={confirmHalt}
+      />
       <Toaster
         theme="dark"
         position="bottom-right"
