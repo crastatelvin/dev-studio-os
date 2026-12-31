@@ -452,5 +452,57 @@ def run(
         console.print(f"packet: {result.packet.title}")
 
 
+@app.command()
+def smoke(
+    repo: Path = typer.Option(
+        Path("tests/fixtures/sample_repo"),
+        "--repo",
+        help="Fixture or sandbox repository to run the three smoke tickets against",
+    ),
+    work_dir: Path = typer.Option(Path(".worktrees/live-smoke"), "--work-dir"),
+    out: Path = typer.Option(Path("EVAL_BASELINE.md"), "--out"),
+    budget: float = typer.Option(2.00, "--budget", help="Hard total cap (max $2.00)"),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Opt-in real-model smoke run of 3 tickets, hard-capped at $2.00."""
+    from studio_evals.gate import LocalRunner
+    from studio_evals.smoke import SmokeDisabledError, SmokeError, require_live_opt_in, run_smoke
+    from studio_routing.provider import LiteLLMProvider
+
+    settings = _settings(config)
+    try:
+        require_live_opt_in()
+    except SmokeDisabledError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2) from exc
+
+    async def _smoke() -> Any:
+        database = Database(str(settings.db_url))
+        try:
+            await database.create_all()
+            return await run_smoke(
+                database,
+                settings,
+                repo_source=repo,
+                work_area=work_dir,
+                provider=LiteLLMProvider(settings),
+                runner=LocalRunner(),
+                budget_cap_usd=budget,
+            )
+        finally:
+            await database.close()
+
+    try:
+        report = _run(_smoke())
+    except SmokeError as exc:
+        err_console.print(f"[red]smoke run refused:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    out.write_text(report.markdown(), encoding="utf-8")
+    console.print(
+        f"[green]smoke complete[/green]: ${report.total_cost_usd:.4f} of "
+        f"${report.budget_cap_usd:.2f} cap; baseline written to {out}"
+    )
+
+
 if __name__ == "__main__":
     app()
