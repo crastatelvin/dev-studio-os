@@ -18,6 +18,7 @@ from studio_core.enums import TicketState
 from studio_db import Database, Repository
 from studio_db.blobstore import BlobStore
 from studio_db.models import QueueJob, Ticket
+from studio_db.studio_state import read_studio_state
 from studio_workspace.worktree import WorktreeManager
 
 from studio_orchestrator.notifications import NotificationConfig, notify_state
@@ -73,6 +74,8 @@ class QueueWorker:
     async def process_one(self, worker_id: str = "studio-worker") -> ProcessResult | None:
         """Claim and process at most one ready job."""
         async with self.database.session() as session:
+            if (await read_studio_state(session)).halted:
+                return None
             queue = DurableQueue(session, max_attempts=self.max_attempts)
             job = await queue.claim_next(worker_id, lease_seconds=self.lease_seconds)
         if job is None:

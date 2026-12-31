@@ -28,10 +28,12 @@ from studio_api.routes.audit import router as audit_router
 from studio_api.routes.escalations import router as escalations_router
 from studio_api.routes.evals import router as evals_router
 from studio_api.routes.health import router as health_router
+from studio_api.routes.me import router as me_router
 from studio_api.routes.metrics import router as metrics_router
 from studio_api.routes.prometheus import router as prometheus_router
 from studio_api.routes.repositories import router as repositories_router
 from studio_api.routes.stages import router as stages_router
+from studio_api.routes.studio import router as studio_router
 from studio_api.routes.team import router as team_router
 from studio_api.routes.tickets import router as tickets_router
 from studio_api.routes.trust import router as trust_router
@@ -131,6 +133,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     app.state.ws_tickets_used = {}
     app.include_router(health_router)
+    app.include_router(me_router)
+    app.include_router(studio_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)
     app.include_router(audit_router)
@@ -148,6 +152,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # routes stay for the existing CLI/tests during the transition.
     for versioned in (
         health_router,
+        me_router,
+        studio_router,
         tickets_router,
         stages_router,
         audit_router,

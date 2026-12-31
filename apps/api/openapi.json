@@ -551,6 +551,72 @@
         "title": "LegalMovesOut",
         "type": "object"
       },
+      "MeOut": {
+        "description": "The identity and capability view used by the shell and auth gate.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "auth_method": {
+            "title": "Auth Method",
+            "type": "string"
+          },
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "oidc_enabled": {
+            "title": "Oidc Enabled",
+            "type": "boolean"
+          },
+          "operator_name": {
+            "title": "Operator Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "authenticated",
+          "actor",
+          "display_name",
+          "auth_method",
+          "roles",
+          "capabilities",
+          "oidc_enabled",
+          "operator_name"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "MetricsOut": {
         "description": "Cheap, real cockpit metrics: tickets by status and total recorded spend.",
         "properties": {
@@ -618,6 +684,22 @@
       },
       "RepositoryOut": {
         "properties": {
+          "budget_ceiling_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Ceiling Usd"
+          },
+          "cost_spent_usd": {
+            "default": 0.0,
+            "title": "Cost Spent Usd",
+            "type": "number"
+          },
           "default_branch": {
             "title": "Default Branch",
             "type": "string"
@@ -644,6 +726,27 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "reviewer_assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Assignee"
+          },
+          "tickets_active": {
+            "default": 0,
+            "title": "Tickets Active",
+            "type": "integer"
+          },
+          "tickets_total": {
+            "default": 0,
+            "title": "Tickets Total",
+            "type": "integer"
           }
         },
         "required": [
@@ -654,6 +757,38 @@
           "github_full_name"
         ],
         "title": "RepositoryOut",
+        "type": "object"
+      },
+      "RepositoryUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_ceiling_usd": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Ceiling Usd"
+          },
+          "reviewer_assignee": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Assignee"
+          }
+        },
+        "title": "RepositoryUpdate",
         "type": "object"
       },
       "RoleOut": {
@@ -790,6 +925,81 @@
           "error_text"
         ],
         "title": "StageRunOut",
+        "type": "object"
+      },
+      "StudioControlRequest": {
+        "additionalProperties": false,
+        "description": "A reasoned halt or resume request.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "StudioControlRequest",
+        "type": "object"
+      },
+      "StudioStateOut": {
+        "description": "Current studio pause state, derived from the audit chain.",
+        "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "halted": {
+            "title": "Halted",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          }
+        },
+        "required": [
+          "halted"
+        ],
+        "title": "StudioStateOut",
         "type": "object"
       },
       "TeamOut": {
@@ -1701,6 +1911,56 @@
         ]
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "description": "Report who the caller is, without turning an anonymous read into a 401.\n\nThe read side of the studio is intentionally viewable without credentials. The\nUI uses the authenticated flag to explain why mutating actions need sign-in;\nthe server still enforces human credentials on every mutation.",
+        "operationId": "whoami_api_v1_me_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Whoami",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "description": "Ticket counts by status and the ledger's total spend.",
@@ -1830,6 +2090,74 @@
         ]
       }
     },
+    "/api/v1/repositories/{repo_id}": {
+      "patch": {
+        "operationId": "update_repository_api_v1_repositories__repo_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Repository",
+        "tags": [
+          "repositories"
+        ]
+      }
+    },
     "/api/v1/repositories/{repo_id}/trust": {
       "get": {
         "description": "Suggest lane promotions for this repository's globs without applying them.",
@@ -1870,6 +2198,145 @@
         "summary": "Repository Trust",
         "tags": [
           "trust"
+        ]
+      }
+    },
+    "/api/v1/studio/halt": {
+      "post": {
+        "operationId": "halt_studio_api_v1_studio_halt_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Halt Studio",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/studio/resume": {
+      "post": {
+        "operationId": "resume_studio_api_v1_studio_resume_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Studio",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/studio/state": {
+      "get": {
+        "operationId": "studio_state_api_v1_studio_state_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studio State",
+        "tags": [
+          "studio"
         ]
       }
     },
@@ -3001,6 +3468,56 @@
         ]
       }
     },
+    "/me": {
+      "get": {
+        "description": "Report who the caller is, without turning an anonymous read into a 401.\n\nThe read side of the studio is intentionally viewable without credentials. The\nUI uses the authenticated flag to explain why mutating actions need sign-in;\nthe server still enforces human credentials on every mutation.",
+        "operationId": "whoami_me_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Whoami",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/metrics": {
       "get": {
         "description": "Ticket counts by status and the ledger's total spend.",
@@ -3150,6 +3667,74 @@
         ]
       }
     },
+    "/repositories/{repo_id}": {
+      "patch": {
+        "operationId": "update_repository_repositories__repo_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Repository",
+        "tags": [
+          "repositories"
+        ]
+      }
+    },
     "/repositories/{repo_id}/trust": {
       "get": {
         "description": "Suggest lane promotions for this repository's globs without applying them.",
@@ -3190,6 +3775,145 @@
         "summary": "Repository Trust",
         "tags": [
           "trust"
+        ]
+      }
+    },
+    "/studio/halt": {
+      "post": {
+        "operationId": "halt_studio_studio_halt_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Halt Studio",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/studio/resume": {
+      "post": {
+        "operationId": "resume_studio_studio_resume_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Studio",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/studio/state": {
+      "get": {
+        "operationId": "studio_state_studio_state_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studio State",
+        "tags": [
+          "studio"
         ]
       }
     },

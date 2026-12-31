@@ -321,3 +321,35 @@ class MetricsOut(BaseModel):
     tickets_total: int
     tickets_by_status: dict[str, int]
     total_cost_usd: float
+
+
+class MeOut(BaseModel):
+    """The identity and capability view used by the shell and auth gate."""
+
+    authenticated: bool
+    actor: str
+    display_name: str
+    email: str | None = None
+    auth_method: str
+    roles: list[str]
+    capabilities: list[str]
+    oidc_enabled: bool
+    operator_name: str
+
+
+class StudioControlRequest(BaseModel):
+    """A reasoned halt or resume request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class StudioStateOut(BaseModel):
+    """Current studio pause state, derived from the audit chain."""
+
+    halted: bool
+    reason: str | None = None
+    changed_by: str | None = None
+    changed_at: str | None = None
+    seq: int | None = None
