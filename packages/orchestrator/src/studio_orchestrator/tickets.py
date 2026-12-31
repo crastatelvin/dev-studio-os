@@ -68,6 +68,10 @@ _STATE_ENTRY_FIELDS: dict[str, tuple[str, ...]] = {
     # Provenance only: token counts and cost belong to the stage run, so recording
     # them here too would create a second, weaker copy of the same fact (D-10).
     TicketState.SPEC_REVIEW.value: ("model_id", "model_family", "provider"),
+    # Sealing is where the acceptance tests become evidence: the digest and the
+    # per-file manifest travel with the transition so the gate can verify the tree
+    # it later runs is the one QA authored (DS-02).
+    TicketState.TESTS_SEALED.value: ("seal_sha", "sealed_manifest", "sealed_at", "base_commit"),
     TicketState.MERGING.value: ("review_started_at",),
     TicketState.MERGED.value: ("merged_commit", "finished_at", "review_finished_at"),
     TicketState.REJECTED.value: ("finished_at",),
