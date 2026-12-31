@@ -183,3 +183,26 @@ class ErrorOut(BaseModel):
     code: str
     message: str
     detail: dict[str, Any] | None = None
+
+
+class EscalationOut(BaseModel):
+    """Public view of a question the studio is waiting on a human to answer."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    ticket_id: str
+    kind: str
+    question: str
+    options: list[dict[str, Any]] = []
+    context: dict[str, Any] = {}
+    status: str
+    human_answer: str | None = None
+    answered_by: str | None = None
+
+
+class EscalationAnswer(BaseModel):
+    """A human's answer. ``answered_by`` is required: an anonymous answer is not precedent."""
+
+    answer: str = Field(min_length=1)
+    answered_by: str = Field(min_length=1)
