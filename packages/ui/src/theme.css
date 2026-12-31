@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/*
+ * Dev Studio OS — Obsidian design system tokens (D-3.2).
+ *
+ * One dark palette, two fonts, a small motion scale. Colour is used for state, never
+ * for decoration: a ticket's state, a check's verdict, a tamper alert.
+ */
+@theme {
+  --color-obsidian-950: #07090c;
+  --color-obsidian-900: #0b0f14;
+  --color-obsidian-850: #11161d;
+  --color-obsidian-800: #161c25;
+  --color-obsidian-700: #222b37;
+  --color-obsidian-600: #344152;
+
+  --color-ink-100: #e9eef5;
+  --color-ink-300: #a9b4c2;
+  --color-ink-500: #6e7a8a;
+
+  --color-accent: #6aa9ff;
+  --color-accent-strong: #3f86f0;
+  --color-pass: #3ddc97;
+  --color-warn: #f2c14e;
+  --color-danger: #ff5d73;
+  --color-tamper: #c084fc;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-card: 0.875rem;
+  --radius-pill: 9999px;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
