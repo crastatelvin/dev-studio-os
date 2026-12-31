@@ -1,4 +1,5 @@
 /** Dev Studio OS — Review Cockpit shell (D-3.3). */
+import { fetchTickets, renderBoard, type TicketRow } from "./board";
 import { NAV, parseRoute, routePath, type Route } from "./router";
 import { bindShortcuts } from "./shortcuts";
 import { LiveStore } from "./store";
@@ -28,6 +29,9 @@ function render(root: HTMLElement, route: Route): void {
   heading.textContent = route.name === "cockpit" ? `Ticket ${route.ticketId}` : route.name;
   main.append(heading);
   root.append(nav, main);
+  if (route.name === "board") {
+    void fetchTickets().then((tickets: TicketRow[]) => renderBoard(main, tickets));
+  }
 }
 
 function navigate(route: Route): void {
