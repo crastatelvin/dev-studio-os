@@ -233,6 +233,26 @@ class TeamOut(BaseModel):
     lanes: list[LaneOut]
 
 
+class GlobTrustOut(BaseModel):
+    path_glob: str
+    lane: str
+    clean_merged_prs: int
+    consecutive_clean_prs: int
+    reverts: int
+    tampers: int
+    locked: bool
+    suggested_lane: str | None
+    required_clean_prs: int
+    reason: str
+
+
+class TrustReportOut(BaseModel):
+    repo_id: str
+    mode: str
+    globs: list[GlobTrustOut]
+    suggestions: list[GlobTrustOut]
+
+
 class EvalProfileOut(BaseModel):
     """One candidate profile's measured performance on the golden suite."""
 

@@ -349,6 +349,71 @@
         "title": "EvalProfileOut",
         "type": "object"
       },
+      "GlobTrustOut": {
+        "properties": {
+          "clean_merged_prs": {
+            "title": "Clean Merged Prs",
+            "type": "integer"
+          },
+          "consecutive_clean_prs": {
+            "title": "Consecutive Clean Prs",
+            "type": "integer"
+          },
+          "lane": {
+            "title": "Lane",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "path_glob": {
+            "title": "Path Glob",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "required_clean_prs": {
+            "title": "Required Clean Prs",
+            "type": "integer"
+          },
+          "reverts": {
+            "title": "Reverts",
+            "type": "integer"
+          },
+          "suggested_lane": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Lane"
+          },
+          "tampers": {
+            "title": "Tampers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path_glob",
+          "lane",
+          "clean_merged_prs",
+          "consecutive_clean_prs",
+          "reverts",
+          "tampers",
+          "locked",
+          "suggested_lane",
+          "required_clean_prs",
+          "reason"
+        ],
+        "title": "GlobTrustOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1071,6 +1136,40 @@
         "title": "TransitionRequest",
         "type": "object"
       },
+      "TrustReportOut": {
+        "properties": {
+          "globs": {
+            "items": {
+              "$ref": "#/components/schemas/GlobTrustOut"
+            },
+            "title": "Globs",
+            "type": "array"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/GlobTrustOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "repo_id",
+          "mode",
+          "globs",
+          "suggestions"
+        ],
+        "title": "TrustReportOut",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1535,6 +1634,49 @@
         "summary": "Create Repository",
         "tags": [
           "repositories"
+        ]
+      }
+    },
+    "/api/v1/repositories/{repo_id}/trust": {
+      "get": {
+        "description": "Suggest lane promotions for this repository's globs without applying them.",
+        "operationId": "repository_trust_api_v1_repositories__repo_id__trust_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repository Trust",
+        "tags": [
+          "trust"
         ]
       }
     },
@@ -2465,6 +2607,49 @@
         "summary": "Create Repository",
         "tags": [
           "repositories"
+        ]
+      }
+    },
+    "/repositories/{repo_id}/trust": {
+      "get": {
+        "description": "Suggest lane promotions for this repository's globs without applying them.",
+        "operationId": "repository_trust_repositories__repo_id__trust_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repository Trust",
+        "tags": [
+          "trust"
         ]
       }
     },
