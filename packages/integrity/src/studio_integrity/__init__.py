@@ -9,6 +9,12 @@ from studio_integrity.audit import (
     verify_chain_of_record,
     write_anchor,
 )
+from studio_integrity.gate_runner import (
+    GateCheck,
+    GateResult,
+    GateRunnerError,
+    run_gate,
+)
 from studio_integrity.seal import (
     SealError,
     SealResult,
@@ -17,19 +23,13 @@ from studio_integrity.seal import (
     verify_seal,
     verify_seal_detailed,
 )
-from studio_integrity.gate_runner import (
-    GateCheck,
-    GateResult,
-    GateRunnerError,
-    run_gate,
-)
+from studio_integrity.tamper_detector import Finding as TamperFinding
 from studio_integrity.tamper_detector import (
-    Finding as TamperFinding,
-    TamperScanResult,
     TamperDetectorError,
-    scan_file,
+    TamperScanResult,
     scan_diff,
     scan_directory,
+    scan_file,
 )
 
 __version__ = "0.0.1"
@@ -42,6 +42,10 @@ __all__ = [
     "verify_against_anchor",
     "verify_chain_of_record",
     "write_anchor",
+    "GateCheck",
+    "GateResult",
+    "GateRunnerError",
+    "run_gate",
     "SealError",
     "SealResult",
     "TamperReport",

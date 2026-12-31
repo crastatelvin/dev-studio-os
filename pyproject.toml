@@ -39,7 +39,9 @@ target-version = "py312"
 line-length = 100
 # The fixture target repo is an independent git repo with its own style;
 # formatting it would pollute fixture diffs and break worktree tests.
-exclude = ["tests/fixtures"]
+# Alembic revisions are machine-generated: reformatting them makes the next
+# `alembic revision --autogenerate` diff show cosmetic churn instead of a schema change.
+exclude = ["tests/fixtures", "packages/db/alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
@@ -52,6 +54,10 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S"]
+# Alembic revision files are machine-generated: the autogenerator emits long DDL calls
+# and its own import order, and hand-editing them to satisfy the linter would make the
+# next `alembic revision --autogenerate` diff show purely cosmetic churn.
+"packages/db/alembic/versions/*.py" = ["E501", "I001"]
 
 [tool.mypy]
 python_version = "3.12"

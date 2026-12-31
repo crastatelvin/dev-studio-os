@@ -471,9 +471,7 @@ def parse_unified_patch(text: str) -> list[FilePatch]:
             i2 += 1
             consumed_old = 0
             consumed_new = 0
-            while i2 < len(lines) and (
-                consumed_old < old_count or consumed_new < new_count
-            ):
+            while i2 < len(lines) and (consumed_old < old_count or consumed_new < new_count):
                 raw = lines[i2]
                 marker = raw[0] if raw else ""
                 if marker == "\\":

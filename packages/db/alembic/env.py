@@ -11,9 +11,8 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-
 from studio_db.base import Base  # noqa: E402  (imported late to keep Alembic's path setup first)
 from studio_db.models import *  # noqa: F401,F403,E402  (registers every model with Base.metadata)
 
@@ -49,7 +48,7 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def do_run_migrations(connection) -> None:
+def do_run_migrations(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata)
 
     with context.begin_transaction():
@@ -59,6 +58,10 @@ def do_run_migrations(connection) -> None:
 async def run_migrations_online() -> None:
     """Run migrations in 'online' mode against the configured database."""
     url = config.get_main_option("sqlalchemy.url")
+    if not url:
+        raise RuntimeError(
+            "no 'sqlalchemy.url' in the Alembic config; pass -x url=... or set it in alembic.ini"
+        )
     connectable: AsyncEngine = create_async_engine(url, poolclass=pool.NullPool)
 
     async with connectable.connect() as connection:

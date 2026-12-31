@@ -7,8 +7,6 @@ modified, or symlinked files as ``TAMPER_ALERT``.
 
 from __future__ import annotations
 
-import hashlib
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -102,9 +100,9 @@ def verify_seal(wt_path: Path | str, expected_sha256: str) -> SealResult:
     result = compute_seal(wt_path)
     if result.sha256 == expected_sha256:
         return result
-    # Build detailed tamper report
-    root = Path(wt_path).resolve()
-    # We don't have original manifest; report what we found
+    # Build detailed tamper report. The original manifest is not available here, only
+    # the expected digest, so every entry in the current manifest is reported.
+
     report = TamperReport(
         expected=expected_sha256,
         actual=result.sha256,
@@ -131,9 +129,7 @@ def verify_seal_detailed(
     modified = []
     symlinked = []
     for rel in sorted(expected_set & actual_set):
-        if actual[rel] == "SYMLINK":
-            symlinked.append(rel)
-        elif expected_manifest[rel] == "SYMLINK":
+        if actual[rel] == "SYMLINK" or expected_manifest[rel] == "SYMLINK":
             symlinked.append(rel)
         elif actual[rel] != expected_manifest[rel]:
             modified.append(rel)

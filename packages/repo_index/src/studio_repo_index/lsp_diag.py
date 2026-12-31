@@ -8,12 +8,11 @@ instead of raw log dumps.
 from __future__ import annotations
 
 import json
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from studio_core.errors import StudioError
+from studio_core.subprocess_runner import run_fixed_argv
 
 
 class LspError(StudioError):
@@ -74,20 +73,12 @@ def _run_mypy(cwd: Path, files: list[str] | None, timeout: float) -> Diagnostics
         argv.extend(files)
     else:
         argv.append(".")
-    try:
-        proc = subprocess.run(
-            argv,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+    result = run_fixed_argv(argv, cwd=cwd, timeout=timeout)
+    if result.timed_out or result.missing_binary:
         return DiagnosticsResult(tool="mypy", timed_out=True, exit_code=-1)
 
     diagnostics: list[Diagnostic] = []
-    for line in (proc.stdout + proc.stderr).splitlines():
+    for line in result.combined_output.splitlines():
         parts = line.split(":", 3)
         if len(parts) < 3:
             continue
@@ -135,8 +126,8 @@ def _run_mypy(cwd: Path, files: list[str] | None, timeout: float) -> Diagnostics
     return DiagnosticsResult(
         tool="mypy",
         diagnostics=diagnostics,
-        raw_output=proc.stdout + proc.stderr,
-        exit_code=proc.returncode,
+        raw_output=result.combined_output,
+        exit_code=result.exit_code,
     )
 
 
@@ -147,27 +138,19 @@ def _run_pyright(cwd: Path, files: list[str] | None, timeout: float) -> Diagnost
         argv.extend(files)
     else:
         argv.append(".")
-    try:
-        proc = subprocess.run(
-            argv,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+    result = run_fixed_argv(argv, cwd=cwd, timeout=timeout)
+    if result.timed_out or result.missing_binary:
         return DiagnosticsResult(tool="pyright", timed_out=True, exit_code=-1)
 
     diagnostics: list[Diagnostic] = []
     try:
-        data = json.loads(proc.stdout)
+        data = json.loads(result.stdout)
     except json.JSONDecodeError:
         return DiagnosticsResult(
             tool="pyright",
             diagnostics=[],
-            raw_output=proc.stdout + proc.stderr,
-            exit_code=proc.returncode,
+            raw_output=result.combined_output,
+            exit_code=result.exit_code,
         )
 
     for d in data.get("generalDiagnostics", []):
@@ -186,8 +169,8 @@ def _run_pyright(cwd: Path, files: list[str] | None, timeout: float) -> Diagnost
     return DiagnosticsResult(
         tool="pyright",
         diagnostics=diagnostics,
-        raw_output=proc.stdout + proc.stderr,
-        exit_code=proc.returncode,
+        raw_output=result.combined_output,
+        exit_code=result.exit_code,
     )
 
 
@@ -223,4 +206,3 @@ __all__ = [
     "inject_type_error_fixture",
     "run_diagnostics",
 ]
-PY

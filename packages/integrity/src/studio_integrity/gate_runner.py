@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +9,9 @@ from typing import Any
 
 from studio_core.errors import StudioError
 from studio_core.hashing import error_hash
+from studio_core.subprocess_runner import run_fixed_argv
+
+from studio_integrity.tamper_detector import TamperScanResult, scan_directory
 
 
 class GateRunnerError(StudioError):
@@ -53,7 +55,9 @@ class GateResult:
         }
 
 
-_CHECKS = [
+# ``cmd`` is ``None`` for checks the runner handles in-process rather than by
+# spawning a binary (the tamper scan needs the parsed result, not an exit code).
+_CHECKS: list[tuple[str, list[str] | None]] = [
     ("lint", ["ruff", "check", "."]),
     ("typecheck", ["mypy", "."]),
     ("unit", ["pytest", "-q", "--no-header"]),
@@ -64,48 +68,50 @@ _CHECKS = [
 ]
 
 
-def _run_check(name, cmd, cwd, timeout):
+def _run_check(name: str, cmd: list[str] | None, cwd: Path, timeout: float) -> GateCheck:
     if cmd is None:
         return GateCheck(name=name, passed=True, output="handled externally")
     start = time.monotonic()
-    try:
-        proc = subprocess.run(
-            cmd, cwd=str(cwd), capture_output=True, text=True,
-            timeout=timeout, check=False,
-        )
-    except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
-        return GateCheck(
-            name=name, passed=False, output=str(exc),
-            duration_ms=(time.monotonic() - start) * 1000,
-            error_hash=error_hash(str(exc)),
-        )
-    output = (proc.stdout or "") + (proc.stderr or "")
-    eh = error_hash(output) if proc.returncode != 0 else None
+    result = run_fixed_argv(cmd, cwd=cwd, timeout=timeout)
+    output = result.combined_output
+    # A timeout or an absent tool is a gate failure with a real error hash, not a
+    # clean "nothing ran" -- otherwise deleting a linter from the image would look
+    # exactly like passing it.
+    eh = error_hash(output or f"{name}: exit {result.exit_code}") if not result.ok else None
     return GateCheck(
-        name=name, passed=proc.returncode == 0, output=output,
-        duration_ms=(time.monotonic() - start) * 1000, error_hash=eh,
+        name=name,
+        passed=result.ok,
+        output=output,
+        duration_ms=(time.monotonic() - start) * 1000,
+        error_hash=eh,
     )
 
 
-def run_gate(cwd, *, timeout=300.0, tamper_result=None):
+def run_gate(
+    cwd: str | Path,
+    *,
+    timeout: float = 300.0,
+    tamper_result: TamperScanResult | None = None,
+) -> GateResult:
     root = Path(cwd).resolve()
-    checks = []
-    all_output = []
+    checks: list[GateCheck] = []
+    all_output: list[str] = []
     overall_passed = True
-    final_error_hash = None
+    final_error_hash: str | None = None
 
     for name, cmd in _CHECKS:
         if name == "tamper_scan":
             if tamper_result is not None:
                 passed = getattr(tamper_result, "clean", bool(tamper_result))
-                check = GateCheck(name=name, passed=passed,
-                                 output="tamper " + ("passed" if passed else "FAILED"))
+                check = GateCheck(
+                    name=name, passed=passed, output="tamper " + ("passed" if passed else "FAILED")
+                )
             else:
                 try:
-                    from studio_integrity.tamper_detector import scan_directory
                     tr = scan_directory(root)
-                    check = GateCheck(name=name, passed=tr.clean,
-                                     output=f"tamper findings: {len(tr.findings)}")
+                    check = GateCheck(
+                        name=name, passed=tr.clean, output=f"tamper findings: {len(tr.findings)}"
+                    )
                 except Exception as exc:
                     check = GateCheck(name=name, passed=False, output=str(exc))
             checks.append(check)
@@ -127,8 +133,10 @@ def run_gate(cwd, *, timeout=300.0, tamper_result=None):
                 break
 
     return GateResult(
-        checks=checks, passed=overall_passed,
-        error_hash=final_error_hash, logs="\n".join(all_output),
+        checks=checks,
+        passed=overall_passed,
+        error_hash=final_error_hash,
+        logs="\n".join(all_output),
     )
 
 

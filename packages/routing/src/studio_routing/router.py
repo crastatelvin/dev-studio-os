@@ -1,12 +1,25 @@
-"""Model Router & Maker != Checker Enforcer (D-1.11)."""
+"""Model Router & Maker != Checker Enforcer (D-1.11).
+
+The router is the one place that answers "may this role call a model right now, and
+what will it cost". Two rules make it more than a convenience wrapper:
+
+* **Maker != Checker** is enforced on every call, not at start-up only. A builder and
+  reviewer sharing a model family turn the review into a self-consistency check, so
+  the invariant is re-checked before each call rather than trusted from construction.
+* **Budget is checked before spending**, and the estimate comes from the declared
+  price table plus the actual prompt length, so the figure tracks what is about to be
+  sent instead of an average from a cheaper model.
+"""
 
 from __future__ import annotations
 
 import dataclasses
-from typing import Any
+from typing import Protocol
 
 from studio_core.config import ModelSpec, Settings
 from studio_core.errors import ConfigError, StudioError
+
+from studio_routing.provider import Completion
 
 
 class InvariantViolationError(StudioError):
@@ -27,18 +40,20 @@ class TokenEstimate:
 @dataclasses.dataclass
 class RouterState:
     total_usd: float = 0.0
-    per_role_usd: dict = dataclasses.field(default_factory=dict)
-    per_ticket_usd: dict = dataclasses.field(default_factory=dict)
+    # Roles and tickets are both free-form keys here; the ledger is the authority on
+    # what they mean, this is an in-process running total.
+    per_role_usd: dict[str, float] = dataclasses.field(default_factory=dict)
+    per_ticket_usd: dict[str, float] = dataclasses.field(default_factory=dict)
     budget_cap: float = 2.50
     soft_warning_pct: float = 0.75
 
-    def record(self, role, ticket_id, usd):
+    def record(self, role: str, ticket_id: str | None, usd: float) -> None:
         self.total_usd += usd
         self.per_role_usd[role] = self.per_role_usd.get(role, 0.0) + usd
         if ticket_id:
             self.per_ticket_usd[ticket_id] = self.per_ticket_usd.get(ticket_id, 0.0) + usd
 
-    def budget_status(self):
+    def budget_status(self) -> str:
         if self.budget_cap <= 0:
             return "OK"
         pct = self.total_usd / self.budget_cap
@@ -48,21 +63,36 @@ class RouterState:
             return "SOFT"
         return "OK"
 
-    def check_budget(self):
+    def check_budget(self) -> None:
         if self.total_usd >= self.budget_cap:
             raise StudioError(
                 f"Budget exceeded: ${self.total_usd:.4f} >= ${self.budget_cap:.4f}",
             )
 
 
+class _Completer(Protocol):
+    """What the router needs from whatever provider it was handed."""
+
+    async def complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        model: ModelSpec,
+        max_usd: float | None = None,
+    ) -> Completion: ...
+
+
 class ModelRouter:
-    def __init__(self, settings, *, provider=None):
+    def __init__(self, settings: Settings, *, provider: _Completer | None = None) -> None:
         self.settings = settings
         self.provider = provider
-        self.state = RouterState(budget_cap=settings.appetite.max_cost_usd)
+        # The per-ticket appetite overrides this once a ticket exists; at construction
+        # the router only knows the global default, which is what DS-07 falls back to.
+        self.state = RouterState(budget_cap=settings.appetite_defaults.max_cost_usd)
         self._check_invariant()
 
-    def _check_invariant(self):
+    def _check_invariant(self) -> None:
         builder_family = self.settings.models.family("builder")
         reviewer_family = self.settings.models.family("reviewer")
         if builder_family == reviewer_family:
@@ -70,49 +100,81 @@ class ModelRouter:
                 f"Maker != Checker violated: builder and reviewer share family '{builder_family}'",
             )
 
-    def enforce_maker_checker(self):
+    def enforce_maker_checker(self) -> None:
         self._check_invariant()
 
-    def estimate_tokens(self, text, chars_per_token=4.0):
+    def estimate_tokens(self, text: str, chars_per_token: float = 4.0) -> int:
         return max(1, int(len(text) / chars_per_token))
 
-    def preflight_estimate(self, role, system, user, max_output_tokens=8000):
-        model = getattr(self.settings.models, role)
+    def preflight_estimate(
+        self, role: str, system: str, user: str, max_output_tokens: int = 8000
+    ) -> TokenEstimate:
+        model = self._model(role)
         input_tokens = self.estimate_tokens(system + user)
         output_tokens = max_output_tokens
         usd = model.cost_for(input_tokens, output_tokens)
         return TokenEstimate(input_tokens=input_tokens, output_tokens=output_tokens, usd_cost=usd)
 
-    async def complete(self, role, system, user, *, ticket_id=None, max_usd=None):
+    def _model(self, role: str) -> ModelSpec:
+        # ``getattr`` would return whatever attribute name was passed; an unknown role
+        # should be a typed error rather than an AttributeError deep in a call.
+        try:
+            model = getattr(self.settings.models, role)
+        except AttributeError as exc:
+            raise ConfigError(f"no model configured for role {role!r}") from exc
+        if not isinstance(model, ModelSpec):
+            raise ConfigError(f"role {role!r} is not a model configuration")
+        return model
+
+    async def complete(
+        self,
+        role: str,
+        system: str,
+        user: str,
+        *,
+        ticket_id: str | None = None,
+        max_usd: float | None = None,
+    ) -> Completion:
         self.enforce_maker_checker()
-        model = getattr(self.settings.models, role)
+        model = self._model(role)
         if self.provider is None:
             raise ConfigError("No provider configured")
         if self.state.budget_status() == "HARD":
             raise StudioError("Budget hard cap reached")
         result = await self.provider.complete(
-            system=system, user=user, model=model, max_usd=max_usd,
+            system=system,
+            user=user,
+            model=model,
+            max_usd=max_usd,
         )
         self.state.record(role, ticket_id, result.usd_cost)
         return result
 
-    def check_budget(self):
+    def check_budget(self) -> None:
         self.state.check_budget()
 
-    def budget_status(self):
+    def budget_status(self) -> str:
         return self.state.budget_status()
 
 
 class MockLLMProvider:
-    def __init__(self, responses=None):
+    """Offline stand-in for a real provider (Phase 2 exit gate runs on this)."""
+
+    def __init__(self, responses: dict[str, str] | None = None) -> None:
         self.responses = responses or {}
         self.call_count = 0
 
-    async def complete(self, *, system, user, model, max_usd=None):
+    async def complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        model: ModelSpec,
+        max_usd: float | None = None,
+    ) -> Completion:
         self.call_count += 1
         key = user[:50]
         text = self.responses.get(key, f"Mock response #{self.call_count}")
-        from studio_routing.provider import Completion
         return Completion(
             text=text,
             model_id=model.model_id,
@@ -125,10 +187,10 @@ class MockLLMProvider:
 
 
 __all__ = [
-    "InvariantViolationError",
     "BudgetWarning",
-    "TokenEstimate",
-    "RouterState",
-    "ModelRouter",
+    "InvariantViolationError",
     "MockLLMProvider",
+    "ModelRouter",
+    "RouterState",
+    "TokenEstimate",
 ]

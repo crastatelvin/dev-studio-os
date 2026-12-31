@@ -44,10 +44,20 @@ class McpRegistry:
 
     def _register_defaults(self) -> None:
         all_tools = {
-            "spec.read", "repo.read", "agents.md.read",
-            "tests.write_sealed_test", "code.write", "tests.run_unit",
-            "diagnostics.run", "tests.run_sealed", "sast.run", "secrets.scan",
-            "pr.review", "diff.read", "pr.merge", "docs.write",
+            "spec.read",
+            "repo.read",
+            "agents.md.read",
+            "tests.write_sealed_test",
+            "code.write",
+            "tests.run_unit",
+            "diagnostics.run",
+            "tests.run_sealed",
+            "sast.run",
+            "secrets.scan",
+            "pr.review",
+            "diff.read",
+            "pr.merge",
+            "docs.write",
         }
         for tool_name in all_tools:
             allowed = frozenset(

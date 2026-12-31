@@ -359,13 +359,9 @@ class TestParsing:
         apply_patch(repo, parse_unified_patch(diff), allowed_paths=ALLOWED)
         assert "a + b + 0" in (repo / "src" / "app.py").read_text()
 
-    def test_unified_hunk_deleting_line_starting_with_minus_minus_applies(
-        self, repo: Path
-    ) -> None:
+    def test_unified_hunk_deleting_line_starting_with_minus_minus_applies(self, repo: Path) -> None:
         # Seed the file with a line that literally starts with "-- ", then remove it.
-        (repo / "src" / "app.py").write_text(
-            "def add(a, b):\n    -- note\n    return a + b\n"
-        )
+        (repo / "src" / "app.py").write_text("def add(a, b):\n    -- note\n    return a + b\n")
         diff = (
             "--- a/src/app.py\n"
             "+++ b/src/app.py\n"
