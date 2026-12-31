@@ -66,7 +66,7 @@ warn_unreachable = true
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests/unit", "tests/contract", "tests/tamper_redteam", "tests/e2e"]
+testpaths = ["tests/unit", "tests/contract", "tests/tamper_redteam", "tests/e2e", "tests/integration"]
 # The fixture repo is a separate project with its own pyproject; never collect it here.
 norecursedirs = ["tests/fixtures", ".venv", "node_modules"]
 asyncio_mode = "auto"

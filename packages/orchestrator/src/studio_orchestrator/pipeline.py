@@ -16,16 +16,17 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_core.config import Settings
 from studio_core.enums import Role, TicketState
-from studio_core.errors import StudioError
+from studio_core.errors import StudioError, TamperDetectedError
 from studio_db.blobstore import BlobStore
 from studio_employees.reviewer import Reviewer
 from studio_employees.schemas import CheckProof, DiffStats, PRPacket, SpecContract
 from studio_employees.scribe import Scribe
 from studio_evals.gate import Gate, default_python_specs
+from studio_integrity.seal import verify_seal
 from studio_routing.provider import Provider
 from studio_workspace.git import changed_files, diff_text, numstat
 
-from studio_orchestrator.machine import TicketMachine
+from studio_orchestrator.machine import TicketMachine, stage_for
 from studio_orchestrator.tickets import TicketService
 
 
@@ -80,7 +81,7 @@ class Pipeline:
         stages: list[str] = []
         for _ in range(max_steps):
             state = await machine.state(ticket_id)
-            if state in (TicketState.INTAKE, TicketState.SPEC_APPROVED, TicketState.TESTS_SEALED):
+            if stage_for(state) is not None:
                 outcome = await machine.step(ticket_id)
                 stages.append(outcome.stage)
                 continue
@@ -123,6 +124,18 @@ class Pipeline:
         ).latest_spec(ticket_id)
 
     async def _run_gate(self, ticket_id: str) -> bool:
+        ticket = await self.tickets.get(ticket_id)
+        if ticket.seal_sha is not None:
+            try:
+                verify_seal(self.worktree, ticket.seal_sha)
+            except TamperDetectedError as exc:
+                await self.tickets.transition(
+                    ticket_id,
+                    TicketState.BLOCKED_TAMPER,
+                    actor=Role.INTEGRITY.value,
+                    reason=str(exc)[:500],
+                )
+                raise PipelineError(f"seal mismatch on ticket {ticket_id}: {exc}") from exc
         gate = Gate(runner=self.runner, worktree=self.worktree, specs=default_python_specs())
         results = await gate.run()
         passed = Gate.verdict(results)

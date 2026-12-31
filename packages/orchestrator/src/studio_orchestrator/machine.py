@@ -40,6 +40,9 @@ from studio_orchestrator.tickets import TicketService
 #: (CHECKING's gate, MERGING's commit), so the machine stops there.
 STAGE_FOR_STATE: dict[TicketState, str] = {
     TicketState.INTAKE: "architect",
+    # A human answer to an escalation resumes drafting from SPEC_DRAFTING
+    # (BLOCKED_HUMAN -> SPEC_DRAFTING), so the architect owns that state too.
+    TicketState.SPEC_DRAFTING: "architect",
     TicketState.SPEC_APPROVED: "qa_pre",
     TicketState.TESTS_SEALED: "builder",
 }

@@ -160,7 +160,7 @@ class TestDispatch:
     def test_stage_for_state_is_exhaustive(self) -> None:
         expected = {
             TicketState.INTAKE: "architect",
-            TicketState.SPEC_DRAFTING: None,
+            TicketState.SPEC_DRAFTING: "architect",
             TicketState.SPEC_REVIEW: None,
             TicketState.SPEC_APPROVED: "qa_pre",
             TicketState.TEST_AUTHORING: None,
@@ -180,6 +180,7 @@ class TestDispatch:
         assert {state: stage_for(state) for state in TicketState} == expected
         assert STAGE_FOR_STATE == {
             TicketState.INTAKE: "architect",
+            TicketState.SPEC_DRAFTING: "architect",
             TicketState.SPEC_APPROVED: "qa_pre",
             TicketState.TESTS_SEALED: "builder",
         }
