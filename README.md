@@ -305,6 +305,45 @@ The complete list is in [`.env.example`](.env.example) and [`OPERATIONS.md`](OPE
   notification routing with quiet hours, PWA offline read-only mode, retention
   windows, and redacted evidence export.
 
+### Role capability matrix
+
+| Capability | Viewer | Reviewer | Admin |
+| --- | :---: | :---: | :---: |
+| Read screens and evidence | yes | yes | yes |
+| Create tickets, comment, claim | — | yes | yes |
+| Approve, reject, assign, request changes | — | yes | yes |
+| Manage own notification routing | — | yes | yes |
+| Bulk legal transitions | — | — | yes |
+| Policy studio and trust-mode guard | — | — | yes |
+| Eval campaigns and promotion approval | — | — | yes |
+| Repositories, halt/resume, settings, retention | — | — | yes |
+
+Operator-token mode (`STUDIO_HUMAN_TOKEN`) maps to admin. OIDC identities become admin when their email is in `STUDIO_OIDC_ADMIN_EMAILS`; group memberships in `STUDIO_OIDC_VIEWER_GROUPS` map to viewer, and all other verified identities map to reviewer. Session-authenticated writes require `X-CSRF-Token` matching the `studio_csrf` cookie.
+
+### Enterprise configuration
+
+| Setting | Purpose |
+| --- | --- |
+| `STUDIO_OIDC_ISSUER`, `STUDIO_OIDC_AUDIENCE`, `STUDIO_OIDC_JWKS_URL` | Token verification |
+| `STUDIO_OIDC_AUTHORIZATION_ENDPOINT`, `STUDIO_OIDC_TOKEN_ENDPOINT` | Authorization-code login |
+| `STUDIO_OIDC_CLIENT_ID`, `STUDIO_OIDC_CLIENT_SECRET`, `STUDIO_OIDC_REDIRECT_URI` | OIDC client and callback |
+| `STUDIO_OIDC_ADMIN_EMAILS`, `STUDIO_OIDC_VIEWER_GROUPS`, `STUDIO_OIDC_EMAIL_DOMAIN` | Role and domain mapping |
+| `STUDIO_SESSION_SECRET` | Signs local session cookies when set; otherwise the operator/audit secret is used |
+| `STUDIO_RETENTION_AUDIT_DAYS` | Audit retention reporting window (ledger rows remain intact) |
+| `STUDIO_RETENTION_BLOB_DAYS`, `STUDIO_RETENTION_EVAL_DAYS` | Unreferenced blob and old eval fixture pruning |
+| `STUDIO_ASSISTANT_COST_USD` | Cost recorded per evidence-assistant answer |
+
+### Enterprise behavior specs
+
+- **OIDC flow:** `GET /api/v1/auth/login?next=/t/<id>` redirects to the provider; the callback verifies the ID token and sets HttpOnly `studio_session` plus readable `studio_csrf` cookies. `POST /api/v1/auth/logout` clears both.
+- **Claims:** `POST /api/v1/tickets/{id}/claim` is optimistic and returns `409` when another reviewer already owns the claim. `POST /api/v1/tickets/{id}/assign` and presence heartbeats write audit rows.
+- **Policy studio:** `PUT /api/v1/policy` accepts validated lane/appetite/trust documents with an `expected_version`; L0 edits are rejected with `422`, and trust promotion must stay `suggest`.
+- **Eval campaigns:** `POST /api/v1/evals/campaigns/{id}/run` rejects estimated cost above the campaign cap and returns promotion suggestions only — never auto-promotion.
+- **Evidence assistant:** `POST /api/v1/tickets/{id}/assistant` cites checks and audit rows from the ticket; it refuses with `409` when no evidence exists and cannot mutate state or browse files.
+- **Bulk actions:** `POST /api/v1/tickets/bulk` checks every item against the state machine and returns `applied`, `skipped`, and per-ticket reasons.
+- **Routing rules:** per-operator Slack, Linear, email, and browser rules support quiet hours, digest, enable/disable, and test delivery; delivery records store no credentials.
+- **Offline mode:** GET responses are cached; the app shell is cached by the service worker. Offline mutations fail closed with `studio.offline` and the UI shows a read-only reconnect banner.
+- **Retention and export:** `GET /api/v1/tickets/{id}/export` returns a redacted packet; `POST /api/v1/admin/retention/run` removes only unreferenced blobs and old eval fixtures, appends a `retention.applied` audit row, and never deletes audit rows.
 ## Testing & verification
 
 | Gate | What it proves |
@@ -322,15 +361,17 @@ The CI workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs t
 
 ## Status & honesty
 
-**v1.0.0** is complete across Phases 0–5: core invariants, the five-role pod, the review cockpit, GitHub and golden evals, PostgreSQL/pgvector, durable workers, the Helm chart, security audit, and a compressed ten-ticket dogfood run.
+**v1.1.0** is complete across Phases 0–5 plus the premium UI and enterprise upgrade: core invariants, the five-role pod, the review cockpit, GitHub and golden evals, PostgreSQL/pgvector, durable workers, the Helm chart, security audit, and a compressed ten-ticket dogfood run.
 
 The most important proof is what the system **refuses** to do. In the compressed dogfood run, free-tier model routes returned non-JSON or refused output. The pipeline did not patch over it or publish a bad PR: every affected ticket parked in `BLOCKED_HUMAN`, no unverified change merged, and measured spend stayed reconciled. Read the full record in [`DOGFOOD_REPORT.md`](DOGFOOD_REPORT.md) and [`EVAL_BASELINE.md`](EVAL_BASELINE.md).
 
 **Verified for this UI cut**
 
 - Web typecheck: pass
-- Production bundle: 196 KB gzipped (limit 256 KB)
-- Playwright: 17/17 passing
+- Production bundle: 214 KB gzipped (limit 256 KB)
+- Playwright: 62/62 passing
+- Contract and unit backends: 66 contract, 282 unit passing
+- Tamper/sandbox gates: 29 tamper, 16 sandbox passing
 - Five screens: zero critical/serious axe violations
 - CLS: 0 on every screen
 - Viewports: no horizontal overflow at 1440px, 1280px, or 390px
