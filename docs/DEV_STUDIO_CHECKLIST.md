@@ -15,9 +15,9 @@
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `12` | `12` | `100%` | ✅ Complete | `v0.3.0-cockpit` |
-| **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `9` | `10` | `90%` | 🟡 In Progress | `v0.4.0-github-evals` |
+| **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `10` | `10` | `100%` | ✅ Complete | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`55`** | **`64`** | **`86%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`56`** | **`64`** | **`88%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -102,7 +102,7 @@
 - [x] **`D-4.7` OpenTelemetry → Langfuse / Phoenix + Prometheus Alerts** (`tamper`, `audit_chain`, `egress`, budget alerts)
 - [x] **`D-4.8` Capped Real-Model Smoke Run (`<= $2.00`)** (3 real tickets; saved to `EVAL_BASELINE.md`)
 - [x] **`D-4.9` Full Security, Webhook Forgery & Issue Prompt-Injection Audit** (`100%` blocked)
-- [ ] **`D-4.10` Tag `v0.4.0-github-evals`**
+- [x] **`D-4.10` Tag `v0.4.0-github-evals`**
 - [ ] **🏁 Phase 4 Exit Gate:** Real Draft PR opened on test repo + revert webhook logged + eval baseline recorded
 
 ---
