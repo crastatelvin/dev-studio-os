@@ -1,10 +1,12 @@
 /** Screen 2 — Spec-to-PR Review Cockpit at /t/:id (D-3.5): spec, locked tests, evidence. */
 
 import { apiFetch } from "./lib/api";
+import { fetchTicketAudit, type AuditRow } from "./lib/audit";
 import { transitionTicket } from "./lib/tickets";
 
 export interface TicketDetail {
   readonly id: string;
+  readonly repo_id?: string;
   readonly title: string;
   readonly status: string;
   readonly lane: string;
@@ -12,6 +14,10 @@ export interface TicketDetail {
   readonly cost_spent_usd: number;
   readonly max_cost_usd: number;
   readonly pr_url?: string | null;
+  readonly blocked_reason?: string | null;
+  readonly spec_approved_by?: string | null;
+  readonly spec_approved_at?: string | null;
+  readonly spec_sha?: string | null;
 }
 
 export interface StageRow {
@@ -19,10 +25,14 @@ export interface StageRow {
   readonly role: string;
   readonly attempt: number;
   readonly outcome: string;
+  readonly model_id?: string | null;
   readonly usd_cost: number | string;
   readonly input_tokens: number;
   readonly output_tokens: number;
   readonly latency_ms: number;
+  readonly started_at?: string;
+  readonly finished_at?: string | null;
+  readonly error_text?: string | null;
 }
 
 export interface SpecRequirement {
@@ -35,6 +45,12 @@ export interface SpecContract {
   readonly goal: string;
   readonly requirements: ReadonlyArray<SpecRequirement>;
   readonly allowed_paths?: ReadonlyArray<string>;
+  readonly out_of_scope?: ReadonlyArray<string>;
+  readonly assumptions?: ReadonlyArray<string>;
+  readonly risk_lane?: string;
+  readonly risk_tier?: string;
+  readonly split_required?: boolean;
+  readonly estimated_loc?: number;
   readonly test_plan?: ReadonlyArray<string>;
 }
 
@@ -81,6 +97,7 @@ export async function fetchCockpit(ticketId: string): Promise<{
   spec: SpecContract | null;
   diff: string;
   checks: GateCheckRow[];
+  audit: AuditRow[];
 }> {
   const base = `/api/v1/tickets/${encodeURIComponent(ticketId)}`;
   const optional = async <T,>(promise: Promise<T>, fallback: T): Promise<T> => {
@@ -90,7 +107,7 @@ export async function fetchCockpit(ticketId: string): Promise<{
       return fallback;
     }
   };
-  const [ticket, stages, escalations, visual, spec, diffPayload, checks] = await Promise.all([
+  const [ticket, stages, escalations, visual, spec, diffPayload, checks, audit] = await Promise.all([
     optional(apiFetch<TicketDetail>(base), null),
     optional(apiFetch<StageRow[]>(`${base}/stages`), [] as StageRow[]),
     optional(apiFetch<TamperRow[]>(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`), [] as TamperRow[]),
@@ -98,6 +115,7 @@ export async function fetchCockpit(ticketId: string): Promise<{
     optional(apiFetch<SpecContract>(`${base}/spec`), null),
     optional(apiFetch<{ diff?: string }>(`${base}/diff`), {} as { diff?: string }),
     optional(apiFetch<GateCheckRow[]>(`${base}/checks`), [] as GateCheckRow[]),
+    optional(fetchTicketAudit(ticketId), [] as AuditRow[]),
   ]);
   return {
     ticket,
@@ -107,7 +125,15 @@ export async function fetchCockpit(ticketId: string): Promise<{
     spec,
     diff: typeof diffPayload.diff === "string" ? diffPayload.diff : "",
     checks,
+    audit,
   };
+}
+
+export async function fetchStageChecks(ticketId: string, stageRunId: string): Promise<GateCheckRow[]> {
+  return apiFetch<GateCheckRow[]>(
+    `/api/v1/tickets/${encodeURIComponent(ticketId)}/stages/${encodeURIComponent(stageRunId)}/checks`,
+    { method: "GET" },
+  );
 }
 
 export function renderVisualDiff(visual: VisualDiff): HTMLElement {

@@ -97,6 +97,9 @@ class TicketOut(BaseModel):
     depends_on_ticket_id: str | None = None
     stack_index: int | None = None
     stack_total: int | None = None
+    spec_approved_by: str | None = None
+    spec_approved_at: dt.datetime | None = None
+    spec_sha: str | None = None
     created_at: dt.datetime
     started_at: dt.datetime | None
     finished_at: dt.datetime | None

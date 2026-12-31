@@ -48,6 +48,9 @@ export const TICKET_DETAIL = {
   cost_spent_usd: 0.4213,
   max_cost_usd: 2.5,
   pr_url: "https://github.com/acme/demo/pull/7",
+  spec_approved_by: "Dev Crasta",
+  spec_approved_at: "2026-12-31T11:45:00Z",
+  spec_sha: "c".repeat(64),
 };
 
 export const SPEC = {
@@ -56,6 +59,12 @@ export const SPEC = {
     { id: "R1", text: "paginate returns requested slice", observable_check: "pytest test_paginate" },
   ],
   allowed_paths: ["src/**"],
+  out_of_scope: ["tests/acceptance/**"],
+  assumptions: ["Rows are already loaded in memory."],
+  risk_lane: "L1",
+  risk_tier: "medium",
+  split_required: false,
+  estimated_loc: 24,
   test_plan: ["tests/acceptance/test_pager_paginate.py"],
 };
 
@@ -393,6 +402,8 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
     if (path === "/api/v1/tickets/ticket-1/diff") return json({ diff: DIFF_TEXT });
     if (path === "/api/v1/tickets/ticket-1/checks") return json(CHECKS);
     if (path === "/api/v1/tickets/ticket-1/stages") return json(STAGES);
+    if (path === "/api/v1/tickets/ticket-1/stages/stage-1/checks") return json([CHECKS[0]]);
+    if (path === "/api/v1/tickets/ticket-1/stages/stage-2/checks") return json([]);
     if (path === "/api/v1/ws-ticket") return json({ ticket: "test-ws-ticket", expires_in: 60 });
     if (path === "/api/v1/tickets/ticket-1/visual-diff") return json(VISUAL_DIFF);
     if (path.startsWith("/api/v1/blobs/")) {
@@ -409,7 +420,7 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
       return json(ticketId === null ? ESCALATIONS : ESCALATIONS.filter((e) => e.ticket_id === ticketId));
     }
     if (path.endsWith("/answer")) return json({ ...ESCALATIONS[0], status: "answered" });
-    if (path.endsWith("/transition")) return json({ id: "ticket-1", status: "MERGING" });
+    if (path.endsWith("/transition")) return json({ id: "ticket-1", status: "MERGING", from_state: "HUMAN_REVIEW", to_state: "MERGING", event: "ticket.transitioned", audit_seq: 42 });
     if (path === "/api/v1/team") return json(TEAM);
     if (path === "/api/v1/evals") return json(EVALS);
     if (path === "/api/v1/metrics") return json(METRICS);

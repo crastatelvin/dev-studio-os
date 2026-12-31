@@ -1293,6 +1293,40 @@
             "title": "Risk Tier",
             "type": "string"
           },
+          "spec_approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Approved At"
+          },
+          "spec_approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Approved By"
+          },
+          "spec_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Sha"
+          },
           "stack_index": {
             "anyOf": [
               {

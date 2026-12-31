@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { mockStudio } from "./fixtures";
+import { mockStudio, TICKET_DETAIL } from "./fixtures";
 
 async function withToken(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -240,5 +240,109 @@ test.describe("premium foundation", () => {
     await page.locator(".updates-pill").click();
     await expect(page.locator(".updates-pill")).toHaveCount(0);
     await expect(page.locator(".card")).toHaveCount(3);
+  });
+
+  test("cockpit decision dialog requires a reason and records an audit seq", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+
+    await page.locator(".decision[data-decision='request-changes']").click();
+    const dialog = page.getByRole("dialog", { name: "Request changes" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Request changes" }).click();
+    await expect(dialog.locator(".form-error")).toContainText("Write a short reason");
+
+    await dialog.locator("textarea").fill("Fix the hunk boundary");
+    const request = page.waitForRequest((req) => req.url().endsWith("/transition") && req.method() === "POST");
+    await dialog.getByRole("button", { name: "Request changes" }).click();
+    expect((await request).postDataJSON()).toMatchObject({ to: "BUILDING", reason: "Fix the hunk boundary" });
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".ticket-meta")).toContainText("Audit seq 42");
+  });
+
+  test("cockpit audit tab and evidence drawer expose supporting detail", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+
+    await page.getByRole("tab", { name: /Audit/ }).click();
+    const audit = page.locator(".audit-timeline");
+    await expect(audit).toBeVisible();
+    await expect(audit.locator(".audit-row")).toHaveCount(2);
+    await audit.locator(".audit-row-toggle").first().click();
+    await expect(audit.locator(".audit-detail")).toContainText("a".repeat(64));
+
+    await page.getByRole("tab", { name: "Review" }).click();
+    await page.getByRole("button", { name: "Open evidence drawer" }).click();
+    const drawer = page.getByRole("dialog", { name: "Evidence" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("tab", { name: "Stages" }).click();
+    await expect(drawer.locator(".stage-detail")).toHaveCount(2);
+    await expect(drawer.locator(".stage-checks")).toContainText("pytest-acceptance");
+    await drawer.locator(".stage-detail").nth(1).click();
+    await expect(drawer.locator(".stage-checks")).toContainText("No checks recorded for this stage.");
+    await drawer.getByRole("tab", { name: "Checks" }).click();
+    await expect(drawer.locator(".gate-checks")).toContainText("pytest-acceptance");
+    await drawer.getByRole("button", { name: "Close drawer" }).click();
+    await expect(drawer).toBeHidden();
+  });
+
+  test("tamper re-seal requires a reason and names the affected sealed files", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.route(
+      (url) => url.pathname === "/api/v1/tickets/ticket-1",
+      (route) => route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...TICKET_DETAIL, status: "BLOCKED_TAMPER" }),
+      }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/v1/tickets/ticket-1/moves",
+      (route) => route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ticket_id: "ticket-1", status: "BLOCKED_TAMPER", actor: "human", moves: ["TEST_AUTHORING", "REJECTED"] }),
+      }),
+    );
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+
+    const reseal = page.locator(".decision[data-decision='reseal']");
+    await expect(reseal).toBeVisible();
+    await reseal.click();
+    const dialog = page.getByRole("dialog", { name: "Re-seal the tests" });
+    await expect(dialog).toContainText("Affected sealed files");
+    await expect(dialog).toContainText("assertion removed");
+    await dialog.getByRole("button", { name: "Confirm re-seal" }).click();
+    await expect(dialog.locator(".form-error")).toContainText("Write a short reason");
+    await dialog.locator("textarea").fill("Re-seal after replacing the reviewed test.");
+    const request = page.waitForRequest((req) => req.url().endsWith("/transition") && req.method() === "POST");
+    await dialog.getByRole("button", { name: "Confirm re-seal" }).click();
+    expect((await request).postDataJSON()).toMatchObject({ to: "TEST_AUTHORING" });
+    await expect(dialog).toBeHidden();
+  });
+
+  test("a stale decision explains the conflict and refreshes", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.route(
+      (url) => url.pathname.endsWith("/transition"),
+      (route) => route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "studio.conflict", message: "ticket changed from HUMAN_REVIEW to MERGING" }),
+      }),
+    );
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+    await page.locator(".decision[data-decision='approve']").click();
+    const dialog = page.getByRole("dialog", { name: "Approve this merge" });
+    await dialog.getByRole("button", { name: "Approve merge" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".conflict-banner")).toContainText("ticket changed from HUMAN_REVIEW to MERGING");
   });
 });

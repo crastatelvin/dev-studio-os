@@ -13,11 +13,11 @@
 | Phase | Task Range | Done | Total | % Complete | Status |
 | --- | --- | :---: | :---: | :---: | --- |
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
-| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `4` | `14` | `29%` | In progress |
+| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `10` | `14` | `71%` | In progress |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `0` | `14` | `0%` | Proposed |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`16`** | **`64`** | **`25%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`22`** | **`64`** | **`34%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -54,13 +54,13 @@
 - [x] **`U-1.2` Board query contract** — search, risk, sort, pagination metadata; SQL-side filters.
 - [x] **`U-1.3` Board filters and URL state** — fixture filters, chips, needs-human view, deep links.
 - [x] **`U-1.4` Board card quick actions and inspector** — legal actions only, ticket preview drawer, focus return.
-- [ ] **`U-1.5` Cockpit legal-move action bar** — driven by `/tickets/{id}/moves`; preserve existing decision contracts.
-- [ ] **`U-1.6` Decision dialogs with reasons** — consequence summary, required reasons, 409 recovery, state update.
-- [ ] **`U-1.7` Spec and approval metadata** — full spec, test plan, spec approval details, copy actions.
-- [ ] **`U-1.8` Evidence drawer** — stage checks, output tail, token/cost/latency, blob links.
-- [ ] **`U-1.9` Per-ticket audit timeline** — ledger rows, sequence, actor, hash, expand and copy.
+- [x] **`U-1.5` Cockpit legal-move action bar** — driven by `/tickets/{id}/moves`; preserve existing decision contracts.
+- [x] **`U-1.6` Decision dialogs with reasons** — consequence summary, required reasons, 409 recovery, state update.
+- [x] **`U-1.7` Spec and approval metadata** — full spec, test plan, spec approval details, copy actions.
+- [x] **`U-1.8` Evidence drawer** — stage checks, output tail, token/cost/latency, blob links.
+- [x] **`U-1.9` Per-ticket audit timeline** — ledger rows, sequence, actor, hash, expand and copy.
 - [ ] **`U-1.10` Inbox custom answer, history, keyboard** — option shortcuts, Open/Answered tabs, optimistic rollback.
-- [ ] **`U-1.11` Retry, recovery, and re-seal UI** — state-aware recovery paths, tamper re-seal confirmation.
+- [x] **`U-1.11` Retry, recovery, and re-seal UI** — state-aware recovery paths, tamper re-seal confirmation.
 - [ ] **`U-1.12` Global loading, empty, error, stale states** — standardized state components on every route.
 - [ ] **`U-1.13` Tamper and diff detail upgrade** — affected paths, seals, diff stats, file anchors.
 - [ ] **`U-1.14` Core workflow E2E suite** — create → review → decide → audit, inbox, evidence, conflict, recovery.
