@@ -12,11 +12,13 @@ now fails a test instead of quietly widening the sandbox.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 from studio_core.config import SandboxConfig
-from studio_evals.gate import DockerRunner
+from studio_core.errors import SandboxError
+from studio_evals.gate import DockerRunner, FirecrackerRunner, make_sandbox_runner
 
 
 def _argv(tmp_path: Path, **overrides: object) -> list[str]:
@@ -92,3 +94,62 @@ def test_network_cannot_be_configured_away(tmp_path: Path) -> None:
     """DS-04 is enforced at the config layer, before argv is ever built."""
     with pytest.raises(ValueError, match="network must be 'none'"):
         SandboxConfig(network="bridge")
+
+
+def test_runsc_driver_selects_gvisor_runtime_with_same_hardening(tmp_path: Path) -> None:
+    runner = DockerRunner(config=SandboxConfig(driver="runsc", network="none"), worktree=tmp_path)
+    argv = runner._argv("echo hi")
+    assert "runsc" in _pairs(argv, "--runtime")
+    assert _pairs(argv, "--network") == ["none"]
+    assert "ALL" in _pairs(argv, "--cap-drop")
+
+
+def test_factory_returns_configured_driver(tmp_path: Path) -> None:
+    docker = make_sandbox_runner(SandboxConfig(network="none"), tmp_path)
+    assert isinstance(docker, DockerRunner)
+    runsc = make_sandbox_runner(SandboxConfig(driver="runsc", network="none"), tmp_path)
+    assert isinstance(runsc, DockerRunner) and runsc.config.driver == "runsc"
+    firecracker = make_sandbox_runner(
+        SandboxConfig(
+            driver="firecracker",
+            network="none",
+            firecracker_kernel="/tmp/vmlinux",
+            firecracker_rootfs="/tmp/rootfs.ext4",
+            firecracker_snapshot="/tmp/warm.snap",
+        ),
+        tmp_path,
+    )
+    assert isinstance(firecracker, FirecrackerRunner)
+
+
+def test_firecracker_vm_has_no_network_interface_and_can_restore_snapshot(tmp_path: Path) -> None:
+    runner = FirecrackerRunner(
+        config=SandboxConfig(
+            driver="firecracker",
+            network="none",
+            firecracker_kernel="/tmp/vmlinux",
+            firecracker_rootfs="/tmp/rootfs.ext4",
+            firecracker_snapshot="/tmp/warm.snap",
+        ),
+        worktree=tmp_path,
+    )
+    argv = runner._argv("echo hi")
+    assert argv[0] == "firecracker"
+    assert "--restore-from-snapshot" in argv
+    config_path = Path(argv[argv.index("--config-file") + 1])
+    vm_config = json.loads(config_path.read_text())
+    assert "network-interfaces" not in vm_config
+    assert vm_config["machine-config"]["smt"] is False
+
+
+def test_firecracker_refuses_to_start_without_kernel_and_rootfs(tmp_path: Path) -> None:
+    runner = FirecrackerRunner(
+        config=SandboxConfig(driver="firecracker", network="none"), worktree=tmp_path
+    )
+    with pytest.raises(SandboxError, match="requires"):
+        runner._argv("echo hi")
+
+
+def test_unknown_driver_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(SandboxError, match="no runner implementation"):
+        make_sandbox_runner(SandboxConfig(driver="none", network="none"), tmp_path)

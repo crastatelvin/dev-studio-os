@@ -169,6 +169,13 @@ class SandboxConfig(BaseModel):
     memory_mb: int = 2048
     cpus: float = 2.0
     pids_limit: int = 512
+    # Firecracker tier needs a kernel, root filesystem and (optionally) a warm
+    # snapshot to restore instead of cold-booting the VM. Configuration names the
+    # artifacts; the runner refuses to start without them rather than degrade.
+    firecracker_kernel: str | None = None
+    firecracker_rootfs: str | None = None
+    firecracker_snapshot: str | None = None
+    firecracker_binary: str = "firecracker"
 
     @field_validator("network")
     @classmethod

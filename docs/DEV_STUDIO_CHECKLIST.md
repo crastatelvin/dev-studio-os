@@ -16,8 +16,8 @@
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `12` | `12` | `100%` | ✅ Complete | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `10` | `10` | `100%` | ✅ Complete | `v0.4.0-github-evals` |
-| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `1` | `8` | `13%` | 🟡 In Progress | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`57`** | **`64`** | **`89%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `2` | `8` | `25%` | 🟡 In Progress | `v1.0.0` |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`58`** | **`64`** | **`91%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -110,7 +110,7 @@
 ## 6. Phase 5 — Multi-Repo Scale, Postgres, gVisor/Firecracker & `v1.0.0`
 
 - [x] **`D-5.1` PostgreSQL 17/18 + `pgvector` & Role Separation** (`studio_app` cannot `DELETE` audit rows; semantic symbol index)
-- [ ] **`D-5.2` `gVisor` & `Firecracker / E2B OSS` Sandbox Drivers** (warm snapshot restore; escape/tamper suite green)
+- [x] **`D-5.2` `gVisor` & `Firecracker / E2B OSS` Sandbox Drivers** (warm snapshot restore; escape/tamper suite green)
 - [ ] **`D-5.3` Durable Queue Worker (Temporal / Redis Streams)** (mid-`BUILDING` kill recovers cleanly w/ zero dupes)
 - [ ] **`D-5.4` Multi-Repo Team Support, OIDC SSO & Alerts** (2 repos isolated budgets/locks; Slack/Linear hooks)
 - [ ] **`D-5.5` Production Helm Chart & Default-Deny `NetworkPolicy`** (`helm lint && kubeconform -strict`)

@@ -9,13 +9,16 @@ judgement belongs to the state machine and the human gate.
 from __future__ import annotations
 
 import asyncio
+import json
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from studio_core.config import SandboxConfig
 from studio_core.enums import CheckKind, CheckStatus
+from studio_core.errors import SandboxError
 from studio_core.hashing import blob_sha256
 from studio_core.tracing import span
 
@@ -97,37 +100,42 @@ class DockerRunner:
     container_workdir: str = "/work"
 
     def _argv(self, command: str) -> list[str]:
-        argv = [
-            "docker",
-            "run",
-            "--rm",
-            "--network",
-            self.config.network,
-            "--memory",
-            f"{self.config.memory_mb}m",
-            "--cpus",
-            str(self.config.cpus),
-            "--pids-limit",
-            str(self.config.pids_limit),
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
-            "--read-only",
-            "--tmpfs",
-            # Not a host temp file: this is a docker argument describing an in-memory
-            # mount that already carries nosuid+nodev. S108 is a false positive here.
-            "/tmp:rw,nosuid,nodev,size=512m",  # noqa: S108
-            # The worktree is the only writable host path.
-            "-v",
-            f"{self.worktree.resolve()}:{self.container_workdir}:rw",
-            "-w",
-            self.container_workdir,
-            "-e",
-            "HOME=/tmp",
-            "-e",
-            "PYTHONDONTWRITEBYTECODE=1",
-        ]
+        argv = ["docker", "run"]
+        if self.config.driver == "runsc":
+            # Tier 1: Docker delegates syscall handling to gVisor's runsc runtime.
+            # The rest of the containment flags remain identical to the Docker tier.
+            argv.extend(["--runtime", "runsc"])
+        argv.extend(
+            [
+                "--rm",
+                "--network",
+                self.config.network,
+                "--memory",
+                f"{self.config.memory_mb}m",
+                "--cpus",
+                str(self.config.cpus),
+                "--pids-limit",
+                str(self.config.pids_limit),
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges",
+                "--read-only",
+                "--tmpfs",
+                # Not a host temp file: this is a docker argument describing an in-memory
+                # mount that already carries nosuid+nodev. S108 is a false positive here.
+                "/tmp:rw,nosuid,nodev,size=512m",  # noqa: S108
+                # The worktree is the only writable host path.
+                "-v",
+                f"{self.worktree.resolve()}:{self.container_workdir}:rw",
+                "-w",
+                self.container_workdir,
+                "-e",
+                "HOME=/tmp",
+                "-e",
+                "PYTHONDONTWRITEBYTECODE=1",
+            ]
+        )
         for host, container in self.extra_mounts:
             argv.extend(["-v", f"{host.resolve()}:{container}:ro"])
         if self.config.seccomp_profile:
@@ -159,6 +167,96 @@ class DockerRunner:
             await proc.wait()
             return 124, f"command exceeded timeout of {timeout_s}s: {command}", True
         return proc.returncode or 0, out.decode("utf-8", errors="replace"), False
+
+
+@dataclass(slots=True)
+class FirecrackerRunner:
+    """Tier 2: boot or restore a Firecracker microVM with no network interface.
+
+    The VM configuration deliberately omits ``network-interfaces``: DS-04 holds at the
+    driver boundary too, not only in the container args. When ``firecracker_snapshot``
+    is configured the VM restores that snapshot instead of cold-booting, which is how
+    warm dependency caches come back in milliseconds.
+    """
+
+    config: SandboxConfig
+    worktree: Path
+    container_workdir: str = "/work"
+
+    def _vm_config(self, command: str) -> dict[str, Any]:
+        kernel = self.config.firecracker_kernel
+        rootfs = self.config.firecracker_rootfs
+        if not kernel or not rootfs:
+            raise SandboxError(
+                "firecracker sandbox requires firecracker_kernel and firecracker_rootfs"
+            )
+        return {
+            "boot-source": {
+                "kernel_image_path": str(Path(kernel).resolve()),
+                "boot_args": (
+                    "console=ttyS0 reboot=k panic=1 pci=off init=/usr/bin/studio-exec "
+                    f"studio.command={command}"
+                ),
+            },
+            "drives": [
+                {
+                    "drive_id": "rootfs",
+                    "path_on_host": str(Path(rootfs).resolve()),
+                    "is_root_device": True,
+                    "is_read_only": False,
+                }
+            ],
+            "machine-config": {
+                "vcpu_count": max(1, int(self.config.cpus)),
+                "mem_size_mib": self.config.memory_mb,
+                "smt": False,
+            },
+            # No network-interfaces on purpose: a microVM with a NIC is an egress hole.
+        }
+
+    def _argv(self, command: str) -> list[str]:
+        config_path = Path(tempfile.mkdtemp(prefix="studio-firecracker-")) / "vm-config.json"
+        config_path.write_text(json.dumps(self._vm_config(command)), encoding="utf-8")
+        argv = [
+            self.config.firecracker_binary,
+            "--no-api",
+            "--config-file",
+            str(config_path),
+        ]
+        if self.config.firecracker_snapshot:
+            argv.extend(
+                ["--restore-from-snapshot", str(Path(self.config.firecracker_snapshot).resolve())]
+            )
+        return argv
+
+    async def execute(self, command: str, cwd: Path, *, timeout_s: float) -> tuple[int, str, bool]:
+        argv = self._argv(command)
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_s)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            return 124, f"command exceeded timeout of {timeout_s}s: {command}", True
+        return proc.returncode or 0, out.decode("utf-8", errors="replace"), False
+
+
+def make_sandbox_runner(
+    config: SandboxConfig,
+    worktree: Path,
+    *,
+    extra_mounts: tuple[tuple[Path, str], ...] = (),
+) -> Runner:
+    """Build the configured sandbox driver. The caller never chooses a raw argv."""
+    if config.driver in ("docker", "runsc"):
+        return DockerRunner(config=config, worktree=worktree, extra_mounts=extra_mounts)
+    if config.driver == "firecracker":
+        return FirecrackerRunner(config=config, worktree=worktree)
+    raise SandboxError(f"sandbox driver {config.driver!r} has no runner implementation")
 
 
 @dataclass(slots=True)
