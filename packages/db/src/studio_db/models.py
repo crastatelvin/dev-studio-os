@@ -336,6 +336,32 @@ class Escalation(Base, TimestampMixin):
     )
 
 
+class EvalCase(Base, TimestampMixin):
+    """A regression fixture captured from a real ticket or a post-merge revert (DS-10).
+
+    The golden eval harness replays these cases in clean worktrees across candidate
+    model profiles, so the case must carry the prompt, the base commit and the sealed
+    patch that defines correctness -- not a prose description of what went wrong.
+    """
+
+    __tablename__ = "eval_cases"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    repo_id: Mapped[str] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
+    )
+    source_ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"))
+    base_commit_sha: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_spec: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    sealed_eval_patch: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    difficulty: Mapped[str] = mapped_column(String(16), nullable=False, default="MEDIUM")
+
+    __table_args__ = (
+        CheckConstraint("difficulty IN ('EASY', 'MEDIUM', 'HARD')", name="difficulty_valid"),
+        Index("ix_eval_cases_repo", "repo_id"),
+    )
+
+
 class EvalRun(Base, TimestampMixin):
     """One offline eval suite execution (D-4.x). Guards model swaps and DS-10."""
 
