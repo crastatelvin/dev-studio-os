@@ -10,6 +10,9 @@ export interface EscalationRow {
   readonly options: ReadonlyArray<{ readonly index: number; readonly text: string }>;
   readonly context: Record<string, unknown>;
   readonly status: string;
+  readonly human_answer?: string | null;
+  readonly answered_by?: string | null;
+  readonly answered_at?: string | null;
 }
 
 export async function fetchEscalations(status = "open"): Promise<EscalationRow[]> {

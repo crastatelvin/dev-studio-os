@@ -15,6 +15,7 @@ import {
   type EvalProfileRow,
   type TeamPayload,
 } from "../team";
+import { ErrorState } from "../components/States";
 
 const ROLE_ACCENT: Record<string, string> = {
   architect: "architect",
@@ -254,6 +255,7 @@ export function Team() {
   const [team, setTeam] = useState<TeamPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -270,7 +272,7 @@ export function Team() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
 
   const lockOk = team?.maker_checker_ok === true;
   const roleCount = team?.roles.length ?? 0;
@@ -300,11 +302,7 @@ export function Team() {
         </div>
       </header>
 
-      {error && (
-        <div className="inline-banner inline-banner-danger" role="alert">
-          <WarningCircle size={18} /> {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={() => setReload((value) => value + 1)} />}
 
       {loading && (
         <div className="team-loading">

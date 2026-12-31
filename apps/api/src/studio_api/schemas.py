@@ -208,6 +208,7 @@ class EscalationOut(BaseModel):
     status: str
     human_answer: str | None = None
     answered_by: str | None = None
+    answered_at: dt.datetime | None = None
 
 
 class EscalationAnswer(BaseModel):

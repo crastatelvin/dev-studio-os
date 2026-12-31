@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { mockStudio, TICKET_DETAIL } from "./fixtures";
+import { mockStudio, TICKET_DETAIL, TICKETS } from "./fixtures";
 
 async function withToken(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -344,5 +344,150 @@ test.describe("premium foundation", () => {
     await dialog.getByRole("button", { name: "Approve merge" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator(".conflict-banner")).toContainText("ticket changed from HUMAN_REVIEW to MERGING");
+  });
+
+  test("inbox custom answer, history, and selection persistence", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/inbox");
+    await expect(page.locator(".escalation")).toHaveCount(2);
+
+    await page.locator(".escalation").first().focus();
+    await page.keyboard.press("j");
+    await expect(page).toHaveURL(/id=esc-2/);
+    await page.reload();
+    await expect(page.locator(".escalation[data-selected='true']")).toContainText("Sealed acceptance test was modified");
+
+    await page.locator(".escalation").first().click();
+    await page.getByLabel("Your own answer").fill("Reject zero and document the rule.");
+    const answer = page.waitForRequest((req) => req.url().endsWith("/answer") && req.method() === "POST");
+    await page.getByRole("button", { name: "Send answer" }).click();
+    const request = await answer;
+    expect(request.postDataJSON()).toMatchObject({
+      answer: "Reject zero and document the rule.",
+      answered_by: "Dev Crasta",
+    });
+    await expect(page.locator(".escalation")).toHaveCount(1);
+
+    await page.getByRole("tab", { name: "Answered" }).click();
+    await expect(page.locator(".escalation")).toHaveCount(1);
+    await expect(page.locator(".escalation")).toContainText("Answered by Dev Crasta");
+    await expect(page.locator(".escalation")).toContainText("Reject zero with ValueError");
+    await expect(page.locator(".ticket-deep-link")).toHaveAttribute("href", "/t/ticket-3");
+  });
+
+  test("inbox option shortcut answers inside a focused card", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/inbox");
+    await expect(page.locator(".escalation")).toHaveCount(2);
+    await page.locator(".escalation").first().focus();
+    const answer = page.waitForRequest((req) => req.url().endsWith("/answer") && req.method() === "POST");
+    await page.keyboard.press("2");
+    expect((await answer).postDataJSON()).toMatchObject({ answer: "Treat zero as default page size" });
+    await expect(page).toHaveURL(/\/inbox/);
+    await expect(page.locator(".escalation")).toHaveCount(1);
+  });
+
+  test("inbox answer rolls back on failure", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.route(
+      (url) => url.pathname.endsWith("/answer"),
+      (route) => route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "studio.busy", message: "The answer store is busy" }),
+      }),
+    );
+    await page.goto("/inbox");
+    await expect(page.locator(".escalation")).toHaveCount(2);
+    await page.locator(".escalation").first().getByRole("button").first().click();
+    await expect(page.locator(".escalation")).toHaveCount(2);
+    await expect(page.getByText("Could not record answer")).toBeVisible();
+  });
+
+  test("cockpit shows diff summary, file anchors, and exact tamper paths", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/t/ticket-1");
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+
+    const summary = page.locator(".diff-summary");
+    await expect(summary).toContainText("1 file");
+    await expect(summary).toContainText("+1");
+    await expect(summary).toContainText("-1");
+    await expect(summary).toContainText("3 changed lines");
+
+    const fileLink = page.locator(".diff-file-link");
+    await expect(fileLink).toContainText("src/pager.py");
+    await expect(fileLink).toHaveAttribute("href", "#diff-file-src-pager-py");
+    await fileLink.click();
+    await expect(page).toHaveURL(/#diff-file-src-pager-py$/);
+
+    const tamper = page.locator(".tamper-banner");
+    await expect(tamper.locator(".tamper-paths")).toContainText("tests/acceptance/test_pager_acceptance.py");
+    await expect(tamper.locator(".tamper-seals")).toContainText("sha256:9f1c7d2e5b");
+    await expect(tamper.locator(".tamper-seals")).toContainText("sha256:00000000ff");
+  });
+
+  test("a failed board read offers a retry that recovers", async ({ page }) => {
+    await mockStudio(page);
+    let failOnce = true;
+    await page.route(
+      (url) => url.pathname === "/api/v1/tickets",
+      (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        if (failOnce) {
+          failOnce = false;
+          return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "studio.busy", message: "Board query timed out" }) });
+        }
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: { "X-Total-Count": String(TICKETS.length) },
+          body: JSON.stringify(TICKETS),
+        });
+      },
+    );
+    await page.goto("/");
+    const state = page.locator(".state-error");
+    await expect(state).toContainText("Board query timed out");
+    await state.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".card")).toHaveCount(3);
+    await expect(state).toHaveCount(0);
+  });
+
+  test("core workflow: sign in, repo, new ticket, decision, and audit", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.goto("/settings");
+    await expect(page.locator("main")).toContainText("Dev Crasta");
+
+    await page.goto("/repositories");
+    await expect(page.locator(".repo-card")).toHaveCount(2);
+    await page.getByRole("button", { name: "Limits" }).first().click();
+    const limits = page.getByRole("dialog", { name: /Repository limits/ });
+    await limits.locator("input[type='number']").fill("40");
+    await limits.getByRole("button", { name: "Save limits" }).click();
+    await expect(limits).toBeHidden();
+
+    await page.goto("/");
+    await expect(page.locator(".card")).toHaveCount(3);
+    await page.getByRole("button", { name: "New ticket" }).click();
+    const ticketDialog = page.getByRole("dialog", { name: "New ticket" });
+    await ticketDialog.getByPlaceholder(/e.g. Add a dark-mode/).fill("Ship the telemetry banner");
+    await ticketDialog.getByRole("button", { name: "Create & start" }).click();
+    await expect(ticketDialog).toBeHidden();
+
+    await page.locator(".card a", { hasText: "Add pagination helper" }).click();
+    await expect(page.locator(".cockpit .column")).toHaveCount(3);
+    await page.locator(".decision[data-decision='request-changes']").click();
+    const decision = page.getByRole("dialog", { name: "Request changes" });
+    await decision.locator("textarea").fill("Please cover the zero-page edge case.");
+    await decision.getByRole("button", { name: "Request changes" }).click();
+    await expect(decision).toBeHidden();
+    await page.getByRole("tab", { name: /Audit/ }).click();
+    await expect(page.locator(".audit-timeline")).toContainText("review.requested");
+    await expect(page.locator(".ticket-meta")).toContainText("Audit seq 42");
   });
 });

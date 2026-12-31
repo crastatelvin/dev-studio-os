@@ -19,6 +19,7 @@ import { HoldToHalt } from "./components/HoldToHalt";
 import { NewTicketDialog } from "./components/NewTicketDialog";
 import { ShortcutSheet } from "./components/ShortcutSheet";
 import { WorkspaceMenu } from "./components/WorkspaceMenu";
+import { StaleBanner } from "./components/States";
 import { Board } from "./screens/Board";
 import { Cockpit } from "./screens/Cockpit";
 import { Inbox } from "./screens/Inbox";
@@ -490,10 +491,11 @@ export function App() {
         <main id="main-content" className="page" tabIndex={-1}>
           <div className="global-banner-stack" aria-live="polite">
             {apiState === "offline" && (
-              <div className="global-banner error-banner" role="alert">
-                <strong>Studio API unreachable.</strong> The screens below may be stale. Retrying automatically.
-                <button type="button" className="banner-action" onClick={refreshHealth}>Retry now</button>
-              </div>
+              <StaleBanner
+                title="Studio API unreachable"
+                message="The screens below may be stale. Retrying automatically."
+                onRetry={refreshHealth}
+              />
             )}
             {health && !health.audit_chain_ok && (
               <div className="global-banner error-banner" role="alert">
@@ -531,7 +533,7 @@ export function App() {
               />
             )}
             {route.name === "cockpit" && <Cockpit ticketId={route.ticketId} />}
-            {route.name === "inbox" && <Inbox />}
+            {route.name === "inbox" && <Inbox me={me} />}
             {route.name === "team" && <Team />}
             {route.name === "metrics" && <Metrics />}
             {route.name === "repositories" && (

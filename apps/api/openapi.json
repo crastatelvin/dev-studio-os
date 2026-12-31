@@ -142,6 +142,18 @@
       "EscalationOut": {
         "description": "Public view of a question the studio is waiting on a human to answer.",
         "properties": {
+          "answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
           "answered_by": {
             "anyOf": [
               {

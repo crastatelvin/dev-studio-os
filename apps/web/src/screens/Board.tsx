@@ -27,6 +27,7 @@ import { fetchCockpit, type TicketDetail } from "../cockpit";
 import { fetchTicketAudit, type AuditRow } from "../lib/audit";
 import { Drawer } from "../components/Drawer";
 import type { Repository } from "../lib/repos";
+import { ErrorState } from "../components/States";
 
 const LANDING_STAGES = ["intake", "spec", "tests", "build", "check", "review", "human"] as const;
 const PAGE_SIZE = 30;
@@ -555,11 +556,7 @@ export function Board({
         )}
       </div>
 
-      {error && (
-        <div className="inline-banner inline-banner-danger" role="alert">
-          <WarningCircle size={18} /> {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={() => setManualRefresh((value) => value + 1)} />}
 
       <section className="flow-board" aria-label="Studio flow board" aria-busy={loading}>
         {LANDING_STAGES.map((stageKey, stageIndex) => {

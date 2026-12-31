@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle, CurrencyDollar, FolderSimple, GitBranch, PencilSimple, Plus } from "@phosphor-icons/react";
 import { Dialog } from "../components/Dialog";
+import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { createRepository, fetchRepositories, updateRepository, type Repository } from "../lib/repos";
 
 function message(error: unknown): string {
@@ -190,17 +191,17 @@ export function Repositories({
         </button>
       </header>
 
-      {error && <div className="alert-banner" role="alert"><strong>Couldn’t load repositories.</strong> {error}</div>}
+      {error && <ErrorState message={"Couldn’t load repositories. " + error} onRetry={refresh} />}
 
       {repos === null ? (
-        <p className="loading-state">Loading repositories…</p>
+        <LoadingState label="Loading repositories…" />
       ) : repos.length === 0 ? (
-        <div className="empty-state panel">
-          <span className="empty-icon"><FolderSimple size={26} weight="duotone" /></span>
-          <h2>No repositories registered</h2>
-          <p>Add the first checkout so tickets have somewhere to land.</p>
-          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} weight="bold" /> Add repository</button>
-        </div>
+        <EmptyState
+          icon={<FolderSimple size={26} weight="duotone" />}
+          title="No repositories registered"
+          description="Add the first checkout so tickets have somewhere to land."
+          action={{ label: "Add repository", onClick: () => setAdding(true) }}
+        />
       ) : (
         <div className="repo-grid">
           {repos.map((repo) => (

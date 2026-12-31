@@ -120,8 +120,20 @@ export const ESCALATIONS = [
     options: [],
     context: {
       detail: "tests/acceptance/test_pager_acceptance.py: assertion removed",
+      expected_seal: "sha256:9f1c7d2e5b",
+      actual_seal: "sha256:00000000ff",
     },
     status: "open",
+  },
+];
+
+export const ANSWERED_ESCALATIONS = [
+  {
+    ...ESCALATIONS[0],
+    status: "answered",
+    human_answer: "Reject zero with ValueError",
+    answered_by: "Dev Crasta",
+    answered_at: "2026-12-31T12:15:00Z",
   },
 ];
 
@@ -416,6 +428,7 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
     }
     if (path === "/api/v1/escalations") {
       if (route.request().method() === "POST") return json({ ...ESCALATIONS[0], status: "answered" });
+      if (url.searchParams.get("status") === "answered") return json(ANSWERED_ESCALATIONS);
       const ticketId = url.searchParams.get("ticket_id");
       return json(ticketId === null ? ESCALATIONS : ESCALATIONS.filter((e) => e.ticket_id === ticketId));
     }

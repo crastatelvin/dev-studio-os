@@ -12,6 +12,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { fetchMetrics, verifyChain, type MetricsPayload } from "../metrics";
+import { ErrorState } from "../components/States";
 
 const STATUS_ORDER = [
   "INTAKE",
@@ -88,6 +89,7 @@ export function Metrics() {
   const [chain, setChain] = useState<{ ok: boolean; detail: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -106,7 +108,7 @@ export function Metrics() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
 
   const distribution = useMemo(() => {
     const entries = Object.entries(metrics?.tickets_by_status ?? {});
@@ -145,11 +147,7 @@ export function Metrics() {
         </div>
       </header>
 
-      {error && (
-        <div className="inline-banner inline-banner-danger" role="alert">
-          <WarningCircle size={18} /> {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={() => setReload((value) => value + 1)} />}
 
       {loading && (
         <div className="metrics-loading">

@@ -22,8 +22,10 @@ import { ApiError } from "../lib/api";
 import { actionForMove, type CockpitAction } from "../lib/cockpitActions";
 import { fetchLegalMoves, transitionTicket } from "../lib/tickets";
 import type { AuditRow } from "../lib/audit";
+import { fileFromDiffLine, parseDiffSummary, slugForPath, tamperPaths, tamperSealPair } from "../lib/diff";
 import { DecisionDialog } from "../components/DecisionDialog";
 import { Drawer } from "../components/Drawer";
+import { ErrorState } from "../components/States";
 import {
   fetchCockpit,
   fetchStageChecks,
@@ -78,11 +80,28 @@ function VisualDiffView({ visual }: { readonly visual: VisualDiff }) {
 }
 
 function TamperBanner({ row }: { readonly row: TamperRow }) {
+  const lines = tamperEvidence(row);
+  const paths = tamperPaths(lines);
+  const seals = tamperSealPair(row.context);
   return (
     <div className="tamper-banner" role="alert" data-tamper="true">
       <strong>Tamper detected — sealed test integrity breach</strong>
       <p>{row.question}</p>
-      {tamperEvidence(row).map((line) => (
+      {paths.length > 0 && (
+        <div className="tamper-paths">
+          <span className="field-label">Affected paths</span>
+          <ul>
+            {paths.map((path) => <li key={path}><code>{path}</code></li>)}
+          </ul>
+        </div>
+      )}
+      {(seals.expected !== null || seals.actual !== null) && (
+        <dl className="tamper-seals">
+          <div><dt>Expected seal</dt><dd className="mono">{seals.expected ?? "not recorded"}</dd></div>
+          <div><dt>Actual seal</dt><dd className="mono">{seals.actual ?? "not recorded"}</dd></div>
+        </dl>
+      )}
+      {lines.map((line) => (
         <p key={line} className="tamper-line">
           {line}
         </p>
@@ -182,6 +201,7 @@ function SpecColumn({
           </dl>
         </>
       )}
+      {spec === null && <p className="loading-state">No approved spec recorded yet.</p>}
       {ticket.pr_url && /^https?:\/\//.test(ticket.pr_url) && (
         <a className="pr-link" href={ticket.pr_url} target="_blank" rel="noopener noreferrer">
           <span>Draft pull request</span>
@@ -199,6 +219,24 @@ function DiffColumn({
   readonly diffText: string;
   readonly tamper: ReadonlyArray<TamperRow>;
 }) {
+  const summary = useMemo(() => parseDiffSummary(diffText), [diffText]);
+  const seen = new Set<string>();
+  const renderedLines = (diffText || "(no diff recorded yet)").split("\n").map((line, index) => {
+    const file = fileFromDiffLine(line);
+    let anchorId: string | undefined;
+    if (file !== null && !seen.has(file)) {
+      seen.add(file);
+      anchorId = "diff-file-" + slugForPath(file);
+    }
+    const className = line.startsWith("+")
+      ? "diff-line diff-line-add"
+      : line.startsWith("-")
+        ? "diff-line diff-line-del"
+        : line.startsWith("@@")
+          ? "diff-line diff-line-hunk"
+          : "diff-line";
+    return { line, index, className, anchorId };
+  });
   return (
     <article className="column diff">
       <div className="column-heading">
@@ -211,22 +249,31 @@ function DiffColumn({
       {tamper.map((row) => (
         <TamperBanner key={row.id} row={row} />
       ))}
+      {summary.files.length > 0 && (
+        <>
+          <div className="diff-summary" aria-label="Diff summary">
+            <span><strong>{summary.files.length}</strong> {summary.files.length === 1 ? "file" : "files"}</span>
+            <span className="diff-stat-add">+{summary.added}</span>
+            <span className="diff-stat-del">-{summary.removed}</span>
+            <span>{summary.totalLines} changed lines</span>
+          </div>
+          <nav className="diff-files" aria-label="Diff files">
+            {summary.files.map((file) => (
+              <a key={file.path} className="diff-file-link" href={"#diff-file-" + slugForPath(file.path)}>
+                <span>{file.path}</span>
+                <small>+{file.added} -{file.removed}</small>
+              </a>
+            ))}
+          </nav>
+        </>
+      )}
       <div className="diff-text" role="region" aria-label="Patch diff">
-        {(diffText || "(no diff recorded yet)").split("\n").map((line, index) => {
-          const className = line.startsWith("+")
-            ? "diff-line diff-line-add"
-            : line.startsWith("-")
-              ? "diff-line diff-line-del"
-              : line.startsWith("@@")
-                ? "diff-line diff-line-hunk"
-                : "diff-line";
-          return (
-            <span key={`${index}-${line.slice(0, 8)}`} className={className}>
-              {line}
-              {"\n"}
-            </span>
-          );
-        })}
+        {renderedLines.map(({ line, index, className, anchorId }) => (
+          <span key={`${index}-${line.slice(0, 8)}`} id={anchorId} className={className}>
+            {line}
+            {"\n"}
+          </span>
+        ))}
       </div>
     </article>
   );
@@ -632,9 +679,7 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
   if (error || ticket === null) {
     return (
       <div className="page-view">
-        <div className="inline-banner inline-banner-danger" role="alert">
-          <WarningCircle size={18} /> {error ?? "Ticket not found."}
-        </div>
+        <ErrorState message={error ?? "Ticket not found."} onRetry={() => setRefresh((value) => value + 1)} />
         <a className="back-link" href="/">
           <ArrowLeft size={15} /> Back to Studio Floor
         </a>

@@ -13,11 +13,11 @@
 | Phase | Task Range | Done | Total | % Complete | Status |
 | --- | --- | :---: | :---: | :---: | --- |
 | **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
-| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `10` | `14` | `71%` | In progress |
+| **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `14` | `14` | `100%` | Complete |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `0` | `14` | `0%` | Proposed |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`22`** | **`64`** | **`34%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`26`** | **`64`** | **`41%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -59,12 +59,12 @@
 - [x] **`U-1.7` Spec and approval metadata** — full spec, test plan, spec approval details, copy actions.
 - [x] **`U-1.8` Evidence drawer** — stage checks, output tail, token/cost/latency, blob links.
 - [x] **`U-1.9` Per-ticket audit timeline** — ledger rows, sequence, actor, hash, expand and copy.
-- [ ] **`U-1.10` Inbox custom answer, history, keyboard** — option shortcuts, Open/Answered tabs, optimistic rollback.
+- [x] **`U-1.10` Inbox custom answer, history, keyboard** — option shortcuts, Open/Answered tabs, optimistic rollback.
 - [x] **`U-1.11` Retry, recovery, and re-seal UI** — state-aware recovery paths, tamper re-seal confirmation.
-- [ ] **`U-1.12` Global loading, empty, error, stale states** — standardized state components on every route.
-- [ ] **`U-1.13` Tamper and diff detail upgrade** — affected paths, seals, diff stats, file anchors.
-- [ ] **`U-1.14` Core workflow E2E suite** — create → review → decide → audit, inbox, evidence, conflict, recovery.
-- [ ] **🏁 Phase 1 Exit Gate:** a complete ticket workflow runs from the UI without CLI help; every action is legal, audited, reversible where expected, and covered by E2E.
+- [x] **`U-1.12` Global loading, empty, error, stale states** — standardized state components on every route.
+- [x] **`U-1.13` Tamper and diff detail upgrade** — affected paths, seals, diff stats, file anchors.
+- [x] **`U-1.14` Core workflow E2E suite** — create → review → decide → audit, inbox, evidence, conflict, recovery.
+- [x] **🏁 Phase 1 Exit Gate:** a complete ticket workflow runs from the UI without CLI help; every action is legal, audited, reversible where expected, and covered by E2E.
 
 ---
 
