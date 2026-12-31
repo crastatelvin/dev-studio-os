@@ -59,6 +59,11 @@ class Repository(Base, TimestampMixin):
     repo_map: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     repo_map_sha: Mapped[str | None] = mapped_column(String(64))
     indexed_commit: Mapped[str | None] = mapped_column(String(64))
+    # Per-repo monthly ceiling (D-5.4). Appetite caps each ticket; this caps the
+    # whole repository so one busy repo cannot consume every other repo's capacity.
+    budget_ceiling_usd: Mapped[float | None] = mapped_column(Numeric(10, 4))
+    # Default human reviewer for packets from this repository.
+    reviewer_assignee: Mapped[str | None] = mapped_column(String(200))
 
     tickets: Mapped[list[Ticket]] = relationship(back_populates="repository")
 

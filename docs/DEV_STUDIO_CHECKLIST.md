@@ -16,8 +16,8 @@
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `12` | `12` | `100%` | ✅ Complete | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `10` | `10` | `100%` | ✅ Complete | `v0.4.0-github-evals` |
-| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `3` | `8` | `38%` | 🟡 In Progress | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`59`** | **`64`** | **`92%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `4` | `8` | `50%` | 🟡 In Progress | `v1.0.0` |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`60`** | **`64`** | **`94%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -112,7 +112,7 @@
 - [x] **`D-5.1` PostgreSQL 17/18 + `pgvector` & Role Separation** (`studio_app` cannot `DELETE` audit rows; semantic symbol index)
 - [x] **`D-5.2` `gVisor` & `Firecracker / E2B OSS` Sandbox Drivers** (warm snapshot restore; escape/tamper suite green)
 - [x] **`D-5.3` Durable Queue Worker (Temporal / Redis Streams)** (mid-`BUILDING` kill recovers cleanly w/ zero dupes)
-- [ ] **`D-5.4` Multi-Repo Team Support, OIDC SSO & Alerts** (2 repos isolated budgets/locks; Slack/Linear hooks)
+- [x] **`D-5.4` Multi-Repo Team Support, OIDC SSO & Alerts** (2 repos isolated budgets/locks; Slack/Linear hooks)
 - [ ] **`D-5.5` Production Helm Chart & Default-Deny `NetworkPolicy`** (`helm lint && kubeconform -strict`)
 - [ ] **`D-5.6` Real 7-Day Dogfooding Run (10–15 real tickets)** (`DOGFOOD_REPORT.md` published; friction resolved)
 - [ ] **`D-5.7` DR Restore, `syft` SBOM, `trivy` CVE & `gitleaks` Audit** (`0` unpatched CRITICAL, `0` secrets)

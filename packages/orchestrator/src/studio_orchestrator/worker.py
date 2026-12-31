@@ -20,6 +20,7 @@ from studio_db.blobstore import BlobStore
 from studio_db.models import QueueJob, Ticket
 from studio_workspace.worktree import WorktreeManager
 
+from studio_orchestrator.notifications import NotificationConfig, notify_state
 from studio_orchestrator.pipeline import Pipeline
 from studio_orchestrator.queue import ClaimedJob, DurableQueue
 from studio_orchestrator.tickets import TicketService
@@ -85,6 +86,7 @@ class QueueWorker:
                     job.id, f"{type(exc).__name__}: {exc}", retry_delay_s=self.retry_delay_s
                 )
             final_state = await self._ticket_state(job.ticket_id)
+            await self._notify(job.ticket_id, final_state)
             return ProcessResult(
                 job_id=job.id,
                 ticket_id=job.ticket_id,
@@ -96,12 +98,14 @@ class QueueWorker:
 
         async with self.database.session() as session:
             await DurableQueue(session, max_attempts=self.max_attempts).ack(job.id)
+        final_state = await self._ticket_state(job.ticket_id)
+        await self._notify(job.ticket_id, final_state)
         return ProcessResult(
             job_id=job.id,
             ticket_id=job.ticket_id,
             worker_id=worker_id,
             attempts=job.attempts,
-            final_state=await self._ticket_state(job.ticket_id),
+            final_state=final_state,
         )
 
     async def _execute_job(self, job: ClaimedJob) -> None:
@@ -134,6 +138,18 @@ class QueueWorker:
             if ticket is None:
                 return "MISSING"
             return TicketState(ticket.status).value if ticket.status else "UNKNOWN"
+
+    async def _notify(self, ticket_id: str, final_state: str) -> None:
+        config = NotificationConfig.from_env()
+        if not (config.slack_webhook_url or config.linear_webhook_url):
+            return
+        async with self.database.session() as session:
+            ticket = await session.get(Ticket, ticket_id)
+            title = ticket.title if ticket is not None else ticket_id
+        try:
+            await notify_state(ticket_id=ticket_id, title=title, state=final_state, config=config)
+        except Exception:  # noqa: BLE001 - notifications must never fail a job
+            return
 
     async def enqueue(self, ticket_id: str) -> QueueJob:
         async with self.database.session() as session:
