@@ -1,2 +1,57 @@
-/** Dev Studio OS — Review Cockpit (populated in Phase 3, D-3.3). */
+/** Dev Studio OS — Review Cockpit shell (D-3.3). */
+import { NAV, parseRoute, routePath, type Route } from "./router";
+import { bindShortcuts } from "./shortcuts";
+import { LiveStore } from "./store";
+
 export const APP_NAME = "Dev Studio OS";
+
+const store = new LiveStore();
+
+function wsUrl(): string {
+  const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${window.location.host}/ws`;
+}
+
+function render(root: HTMLElement, route: Route): void {
+  root.replaceChildren();
+  const nav = document.createElement("nav");
+  nav.setAttribute("aria-label", "Primary");
+  for (const item of NAV) {
+    const link = document.createElement("a");
+    link.href = item.path;
+    link.textContent = item.label;
+    link.setAttribute("aria-current", route.name === item.name ? "page" : "false");
+    nav.append(link);
+  }
+  const main = document.createElement("main");
+  const heading = document.createElement("h1");
+  heading.textContent = route.name === "cockpit" ? `Ticket ${route.ticketId}` : route.name;
+  main.append(heading);
+  root.append(nav, main);
+}
+
+function navigate(route: Route): void {
+  window.history.pushState({}, "", routePath(route));
+  render(document.body, route);
+}
+
+export function start(): void {
+  const current = parseRoute(window.location.pathname);
+  render(document.body, current);
+  window.addEventListener("popstate", () => render(document.body, parseRoute(window.location.pathname)));
+  bindShortcuts(window, {
+    "mod+k": () => navigate({ name: "board" }),
+    "mod+shift+k": () => navigate({ name: "inbox" }),
+    j: () => navigate({ name: "inbox" }),
+    k: () => navigate({ name: "board" }),
+    "1": () => navigate({ name: "board" }),
+    "2": () => navigate({ name: "inbox" }),
+    "3": () => navigate({ name: "metrics" }),
+  });
+  store.connect(wsUrl());
+  store.onStateChange((state) => {
+    document.body.dataset.connection = state;
+  });
+}
+
+if (typeof window !== "undefined") start();
