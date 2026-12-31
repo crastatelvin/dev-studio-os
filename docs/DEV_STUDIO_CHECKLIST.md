@@ -171,12 +171,12 @@
 
 | Phase | Owner | Date | Commit SHA | Evidence Link | Status |
 | --- | --- | --- | --- | --- | :---: |
-| **Phase 0** (`v0.0.1-init`) | `___________` | `____-__-__` | `_______` | `CI + escape log` | ⬜ |
-| **Phase 1** (`v0.1.0-core-guards`) | `___________` | `____-__-__` | `_______` | `tamper 8/8` | ⬜ |
-| **Phase 2** (`v0.2.0-pod`) | `___________` | `____-__-__` | `_______` | `integration 4/4` | ⬜ |
-| **Phase 3** (`v0.3.0-cockpit`) | `___________` | `____-__-__` | `_______` | `Playwright + a11y` | ⬜ |
-| **Phase 4** (`v0.4.0-github-evals`) | `___________` | `____-__-__` | `_______` | `EVAL_BASELINE.md` | ⬜ |
-| **Phase 5** (`v1.0.0`) | `___________` | `____-__-__` | `_______` | `DOGFOOD + trivy` | ⬜ |
+| **Phase 0** (`v0.0.1-init` baseline) | Dev Crasta | 2026-12-25 | `80f8dd5` | `CI + escape log` | ✅ |
+| **Phase 1** (`v0.1.0-core-guards`) | Dev Crasta | 2026-12-29 | `9d40ab2` | `tamper 8/8` | ✅ |
+| **Phase 2** (`v0.2.0-pod`) | Dev Crasta | 2026-12-31 | `c5faf7a` | `integration 4/4` | ✅ |
+| **Phase 3** (`v0.3.0-cockpit`) | Dev Crasta | 2026-12-31 | `267820c` | `Playwright + a11y` | ✅ |
+| **Phase 4** (`v0.4.0-github-evals`) | Dev Crasta | 2026-12-31 | `5b29386` | `EVAL_BASELINE.md` + `docs/D4_EXIT_GATE.md` | ✅ |
+| **Phase 5** (`v1.0.0`) | Dev Crasta | 2026-12-31 | `a4ca769` | `DOGFOOD_REPORT.md` + `security/` | ✅ |
 
 ---
 
