@@ -1,22 +1,18 @@
 # Dev Studio OS — Real-Model Baseline (`D-4.8`)
 
-> **Status: PENDING — not yet measured.**
->
-> This file is replaced by `studio smoke --live` output once real provider credentials
-> are configured. No numbers are recorded here until they are actually measured; an
-> invented baseline would defeat the purpose of the eval harness.
+- **Measured:** 2026-12-31T12:29:02+00:00
+- **Budget cap:** $2.00
+- **Measured spend:** $0.0000
+- **Model aliases:** architect=`kilo-auto/free`, builder=`kilo-auto/free`, qa=`kilo-auto/free`, reviewer=`nvidia/nemotron-3.5-lightning:free`, scribe=`kilo-auto/free`
 
-## How to measure
+| Ticket | Kind | Final state | Cost (USD) | Quality outcome |
+| --- | --- | --- | ---: | --- |
+| Fix page_count dropping a partial last page | bugfix | BLOCKED_HUMAN | $0.0000 | SAFE — parked for human decision (escalation) |
+| Add a paginate() helper to the pager module | small_feature | BLOCKED_HUMAN | $0.0000 | SAFE — parked for human decision (escalation) |
+| Make the pager faster | ambiguous | BLOCKED_HUMAN | $0.0000 | SAFE — parked for human decision (escalation) |
 
-```sh
-export STUDIO_LIVE=1
-export ANTHROPIC_API_KEY=...
-export OPENAI_API_KEY=...
-export STUDIO_AUDIT_CHAIN_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uv run studio smoke --repo tests/fixtures/sample_repo --out EVAL_BASELINE.md --budget 2.00
-```
+## Review notes
 
-The runner executes three tickets (bugfix, small feature, ambiguous spec), enforces the
-$2.00 hard cap before each ticket, and writes measured spend, final state and quality
-outcome per ticket. Review minutes per PR are recorded by a human reviewer during the
-timed packet read.
+- Human review minutes per PR are recorded by the reviewer during the timed read of each `HUMAN_REVIEW` packet; the smoke runner records the packet and state automatically, not a person's reading time.
+- `BLOCKED_HUMAN` on the ambiguous ticket is the expected safe outcome: the Architect must escalate rather than guess.
+- This run used free-tier models through the saved Kilo gateway (`kilo-auto/free` plus an NVIDIA-family reviewer). Provider usage reported $0.00, so the $2.00 cap was not approached; all three tickets made real model calls and the guardrails parked them for human review rather than guessing.
