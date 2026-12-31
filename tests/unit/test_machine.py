@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -134,6 +135,11 @@ def worktree(tmp_path: Path) -> Path:
     root = tmp_path / "wt"
     (root / "src").mkdir(parents=True)
     (root / "src" / "app.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.email", "studio@example.invalid"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.name", "Studio Test"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=root, check=True)
     return root
 
 

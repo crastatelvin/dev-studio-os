@@ -38,6 +38,7 @@ from studio_orchestrator.budget import record_call, require_headroom
 from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import BudgetExceededByCall, Completion, Provider
 from studio_routing.retry import RetryPolicy, with_retry
+from studio_workspace.git import rev_parse
 
 from studio_employees.prompts import render_for_role
 from studio_employees.schemas import SealedTestBatch, SpecContract
@@ -218,7 +219,7 @@ class SealedTestAuthor:
         ticket = await self.tickets.get(ticket_id)
         model = self.settings.models.qa
         repo = await self.session.get(Repository, ticket.repo_id)
-        base_commit = ticket.base_commit or "HEAD"
+        base_commit = ticket.base_commit or rev_parse(self.worktree)
         system = render_prompt(
             spec,
             repo_map=self._repo_map(repo),

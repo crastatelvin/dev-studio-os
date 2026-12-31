@@ -316,5 +316,97 @@ def audit_tail(
     console.print(table)
 
 
+# --- run ----------------------------------------------------------------------
+
+
+class ScriptedProvider:
+    """Offline provider for the demo: returns the scripted answer for the role.
+
+    The role is read from the system prompt (each template names its role), so the
+    answers file is keyed by role rather than by call order.
+    """
+
+    _MARKERS = (
+        ("builder", "You are the Builder"),
+        ("qa_pre", "You are the QA engineer"),
+        ("reviewer", "You are the independent Reviewer"),
+        ("scribe", "You are the Scribe"),
+    )
+
+    def __init__(self, answers: dict[str, str]) -> None:
+        self.answers = answers
+
+    @staticmethod
+    def role_for(system: str) -> str:
+        for role, marker in ScriptedProvider._MARKERS:
+            if marker in system:
+                return role
+        return "architect"
+
+    async def complete(
+        self, *, system: str, user: str, model: Any, max_usd: float | None = None
+    ) -> Any:
+        from studio_routing.provider import Completion
+
+        role = self.role_for(system)
+        if role not in self.answers:
+            raise KeyError(f"no scripted answer for role {role!r}")
+        text = self.answers[role]
+        return Completion(
+            text=text,
+            model_id=model.model_id,
+            provider=model.provider,
+            input_tokens=(len(system) + len(user)) // 4 + 1,
+            output_tokens=len(text) // 4 + 1,
+            usd_cost=0.0,
+            latency_ms=0,
+            raw={},
+        )
+
+
+@app.command()
+def run(
+    ticket_id: str = typer.Option(..., "--ticket", "-t", help="Ticket id to run"),
+    worktree: Path = typer.Option(..., "--worktree", "-w", help="The ticket's worktree path"),
+    answers: Path = typer.Option(..., "--answers", help="JSON role -> answer script file"),
+    auto_approve: bool = typer.Option(
+        True,
+        "--auto-approve/--no-auto-approve",
+        help="Approve the spec as the human (offline demo)",
+    ),
+    config: str | None = typer.Option(None, "--config", "-c"),
+) -> None:
+    """Drive a ticket through the offline pipeline until it reaches the human gate."""
+    from studio_db.blobstore import BlobStore
+    from studio_evals.gate import LocalRunner
+    from studio_orchestrator.pipeline import Pipeline
+
+    settings = _settings(config)
+    script = json.loads(answers.read_text())
+
+    async def _drive(session: Any) -> Any:
+        pipeline = Pipeline(
+            session,
+            settings=settings,
+            provider=ScriptedProvider(script),
+            blobs=BlobStore(settings.blob_dir),
+            worktree=worktree,
+            runner=LocalRunner(),
+            auto_approve=auto_approve,
+        )
+        return await pipeline.run(ticket_id)
+
+    try:
+        result = _run(_with_session(settings, _drive))
+    except Exception as exc:  # noqa: BLE001 - reported to the operator, then exits 1
+        err_console.print(f"[red]pipeline failed:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(f"[green]{ticket_id} -> {result.state.value}[/green]")
+    console.print("stages: " + " -> ".join(result.stages))
+    if result.packet is not None:
+        console.print(f"packet: {result.packet.title}")
+
+
 if __name__ == "__main__":
     app()
