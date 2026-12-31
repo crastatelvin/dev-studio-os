@@ -13,11 +13,11 @@
 | --- | --- | :---: | :---: | :---: | --- | --- |
 | **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `8` | `8` | `100%` | ✅ Complete | `v0.0.1-init` |
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
-| **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `9` | `12` | `75%` | 🟡 In Progress | `v0.2.0-pod` |
+| **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `10` | `12` | `83%` | 🟡 In Progress | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`31`** | **`64`** | **`48%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`32`** | **`64`** | **`50%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -66,7 +66,7 @@
 - [x] **`D-2.7` Employee 5: `Release Scribe` (`scribe.py`)** (must quote actual check exit codes & log SHAs)
 - [x] **`D-2.8` 16-State Ticket Machine (`machine.py`)** (illegal transitions rejected; full audit trail)
 - [x] **`D-2.9` WIP Cap & Path-Lock Scheduler (`scheduler.py`)** (`wip_review_cap`, overlapping-path queue, `<250ms` `halt()`)
-- [ ] **`D-2.10` CLI Runner (`studio run`)** (`init-repo`, `ticket add`, `run`, `status`, `verify-audit`, `halt`; `<10s` offline demo)
+- [x] **`D-2.10` CLI Runner (`studio run`)** (`init-repo`, `ticket add`, `run`, `status`, `verify-audit`, `halt`; `<10s` offline demo)
 - [ ] **`D-2.11` Phase 2 Integration & Chaos Tests** (happy path, ambiguity, stuck ×2, tamper — `4/4 PASS`)
 - [ ] **`D-2.12` Tag `v0.2.0-pod`**
 - [ ] **🏁 Phase 2 Exit Gate:** End-to-end offline ticket reaches `READY_FOR_HUMAN` across all 5 roles
