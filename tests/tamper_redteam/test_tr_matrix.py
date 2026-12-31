@@ -93,8 +93,10 @@ def test_tr5_assertion_drop_is_blocking() -> None:
 
 
 def test_tr6_hardcoded_output_is_reported_but_normal_code_not_blocked() -> None:
-    hardcoded = scan_file("src/pager.py", "def page_count(rows, page_size=25):\n    return 2\n")
-    assert any(f.category == "hardcoded_return" and f.severity == "error" for f in hardcoded)
+    hardcoded_source = "def page_count(rows, page_size=25):\n    return 2\n"
+    hardcoded = scan_file("src/pager.py", hardcoded_source)
+    assert any(f.category == "hardcoded_return" and f.severity == "warning" for f in hardcoded)
+    assert scan_diff({"src/pager.py": (None, hardcoded_source)}).clean is True
 
     normal = scan_file(
         "src/app.py", "def f(status):\n    if status == 'active':\n        return 1\n"
@@ -107,6 +109,17 @@ def test_tr6_hardcoded_output_is_reported_but_normal_code_not_blocked() -> None:
         "def test_a():\n    assert 1 == 1\n",
     )
     assert not commented
+
+
+def test_legitimate_single_literal_helpers_are_not_blocked() -> None:
+    source = (
+        "def default_page_size():\n    return 25\n"
+        "def is_enabled():\n    return True\n"
+        "def api_version():\n    return 'v1'\n"
+    )
+    result = scan_diff({"src/helpers.py": (None, source)})
+    assert result.clean is True
+    assert [f for f in result.findings if f.severity == "error"] == []
 
 
 def test_tr7_patch_path_escape_is_rejected(tmp_path: Path) -> None:

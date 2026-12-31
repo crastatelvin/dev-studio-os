@@ -129,7 +129,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.hub = EventHub(
         coalesce_ms=(settings.studio.ws_coalesce_ms if settings is not None else 16)
     )
-    app.state.ws_tickets_used = set()
+    app.state.ws_tickets_used = {}
     app.include_router(health_router)
     app.include_router(tickets_router)
     app.include_router(stages_router)

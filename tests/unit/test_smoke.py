@@ -95,3 +95,18 @@ def test_sealed_globs_cover_the_test_and_policy_paths(cfg) -> None:
 @pytest.mark.unit
 def test_config_invariants_have_no_violations(cfg) -> None:
     assert cfg.validate_invariants() == []
+
+
+@pytest.mark.unit
+def test_smoke_quality_handles_ambiguity_and_other_errors() -> None:
+    from studio_core.errors import ProviderError
+    from studio_evals.smoke import _quality
+
+    assert _quality(
+        "ambiguous", "BLOCKED_HUMAN", False, "architect escalated: SPEC_AMBIGUITY"
+    ).startswith("SAFE")
+    assert _quality("ambiguous", "BLOCKED_HUMAN", False, str(ProviderError("timeout"))).startswith(
+        "FAILED"
+    )
+    assert _quality("bugfix", "BLOCKED_HUMAN", False, "builder failed: STUCK").startswith("FAILED")
+    assert _quality("bugfix", "HUMAN_REVIEW", True, None).startswith("PASS")

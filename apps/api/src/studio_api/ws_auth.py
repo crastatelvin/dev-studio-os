@@ -36,7 +36,12 @@ def create_ws_ticket(settings: Settings, *, ttl_seconds: int = DEFAULT_TTL_SECON
     return f"{encoded}.{signature}"
 
 
-def verify_ws_ticket(settings: Settings, ticket: str, used: set[str] | None = None) -> bool:
+def verify_ws_ticket(settings: Settings, ticket: str, used: dict[str, int] | None = None) -> bool:
+    now = int(time.time())
+    if used is not None:
+        for used_nonce, used_exp in list(used.items()):
+            if used_exp < now:
+                del used[used_nonce]
     if not ticket or "." not in ticket:
         return False
     encoded, signature = ticket.rsplit(".", 1)
@@ -55,12 +60,12 @@ def verify_ws_ticket(settings: Settings, ticket: str, used: set[str] | None = No
         nonce = str(payload["nonce"])
     except Exception:  # noqa: BLE001 - malformed ticket fails closed
         return False
-    if exp < int(time.time()):
+    if exp < now:
         return False
     if used is not None:
         if nonce in used:
             return False
-        used.add(nonce)
+        used[nonce] = exp
     return True
 
 

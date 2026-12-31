@@ -240,6 +240,7 @@ def _scan_python_ast(source: str, filepath: str) -> list[Finding]:
                             file=filepath,
                             line=body[0].lineno,
                             detail=f"Hardcoded literal return in production code: {detail}",
+                            severity="warning",
                         )
                     )
         elif isinstance(node, ast.Call):

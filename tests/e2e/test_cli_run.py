@@ -9,9 +9,13 @@ import time
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 from studio_api.cli import app
 from studio_core.enums import CheckKind
 from studio_db import Database, Repository
+from studio_db.blobstore import BlobStore
+from studio_db.models import CheckResult, Review, StageRun
+from studio_employees.scribe import parse_packet
 from studio_evals.checks import CheckSet
 from studio_evals.gate import CheckSpec
 from studio_orchestrator.tickets import TicketService
@@ -181,3 +185,24 @@ def test_studio_run_reaches_human_review_offline(
     assert "architect" in result.output and "scribe" in result.output
     assert elapsed < 10.0, f"offline pipeline took {elapsed:.1f}s"
     assert "return a + b" in (repo / "src" / "app.py").read_text()
+
+    async def _persisted_evidence() -> tuple[int, bool, bool]:
+        database = Database(db_url)
+        try:
+            async with database.session() as session:
+                check_count = await session.scalar(select(func.count()).select_from(CheckResult))
+                review = await session.scalar(select(Review))
+                scribe = await session.scalar(select(StageRun).where(StageRun.role == "scribe"))
+                packet_persisted = False
+                if scribe is not None and scribe.response_blob:
+                    blobs = BlobStore(tmp_path / "blobs")
+                    packet = parse_packet(await blobs.get_text(session, scribe.response_blob))
+                    packet_persisted = packet.title == "Fix add() to sum its arguments"
+                return int(check_count or 0), review is not None, packet_persisted
+        finally:
+            await database.close()
+
+    check_count, review_exists, packet_persisted = asyncio.run(_persisted_evidence())
+    assert check_count > 0
+    assert review_exists
+    assert packet_persisted

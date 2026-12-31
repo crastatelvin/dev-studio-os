@@ -178,7 +178,11 @@ def _quality(kind: str, final_state: str, has_packet: bool, error: str | None) -
     if final_state == "HUMAN_REVIEW" and has_packet:
         return "PASS — reached HUMAN_REVIEW with a verified PRPacket"
     if final_state == "BLOCKED_HUMAN" and kind == "ambiguous":
-        return "SAFE — parked for human decision (expected ambiguity escalation)"
+        if not error:
+            return "SAFE — parked for human decision (expected ambiguity escalation)"
+        lowered = error.casefold()
+        if "spec_ambiguity" in lowered or "architectescalated" in lowered:
+            return "SAFE — parked for human decision (expected ambiguity escalation)"
     if error:
         return f"FAILED — {error[:200]}"
     if final_state == "BLOCKED_HUMAN":
