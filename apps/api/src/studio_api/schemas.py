@@ -206,3 +206,28 @@ class EscalationAnswer(BaseModel):
 
     answer: str = Field(min_length=1)
     answered_by: str = Field(min_length=1)
+
+
+class RoleOut(BaseModel):
+    """One employee role's routing: model, family and declared prices."""
+
+    role: str
+    model_id: str
+    provider: str
+    family: str
+    input_usd_per_mtok: float
+    output_usd_per_mtok: float
+
+
+class LaneOut(BaseModel):
+    name: str
+    autonomy: str
+    globs: list[str]
+
+
+class TeamOut(BaseModel):
+    """The routing picture: who runs what, whether DS-03 holds, and the lanes."""
+
+    roles: list[RoleOut]
+    maker_checker_ok: bool
+    lanes: list[LaneOut]

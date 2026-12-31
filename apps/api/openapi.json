@@ -241,6 +241,32 @@
         "title": "HealthOut",
         "type": "object"
       },
+      "LaneOut": {
+        "properties": {
+          "autonomy": {
+            "title": "Autonomy",
+            "type": "string"
+          },
+          "globs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Globs",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "autonomy",
+          "globs"
+        ],
+        "title": "LaneOut",
+        "type": "object"
+      },
       "LegalMovesOut": {
         "description": "Which states this actor may drive the ticket to right now.",
         "properties": {
@@ -351,6 +377,45 @@
         "title": "RepositoryOut",
         "type": "object"
       },
+      "RoleOut": {
+        "description": "One employee role's routing: model, family and declared prices.",
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "input_usd_per_mtok": {
+            "title": "Input Usd Per Mtok",
+            "type": "number"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "output_usd_per_mtok": {
+            "title": "Output Usd Per Mtok",
+            "type": "number"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "model_id",
+          "provider",
+          "family",
+          "input_usd_per_mtok",
+          "output_usd_per_mtok"
+        ],
+        "title": "RoleOut",
+        "type": "object"
+      },
       "StageRunOut": {
         "description": "One employee attempt, as the UI presents it.",
         "properties": {
@@ -446,6 +511,36 @@
           "error_text"
         ],
         "title": "StageRunOut",
+        "type": "object"
+      },
+      "TeamOut": {
+        "description": "The routing picture: who runs what, whether DS-03 holds, and the lanes.",
+        "properties": {
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LaneOut"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "maker_checker_ok": {
+            "title": "Maker Checker Ok",
+            "type": "boolean"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleOut"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "maker_checker_ok",
+          "lanes"
+        ],
+        "title": "TeamOut",
         "type": "object"
       },
       "TicketCreate": {
@@ -1143,6 +1238,28 @@
         "summary": "Create Repository",
         "tags": [
           "repositories"
+        ]
+      }
+    },
+    "/api/v1/team": {
+      "get": {
+        "description": "The routing picture the Team screen renders.",
+        "operationId": "team_api_v1_team_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Team",
+        "tags": [
+          "team"
         ]
       }
     },
@@ -1944,6 +2061,28 @@
         "summary": "Create Repository",
         "tags": [
           "repositories"
+        ]
+      }
+    },
+    "/team": {
+      "get": {
+        "description": "The routing picture the Team screen renders.",
+        "operationId": "team_team_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Team",
+        "tags": [
+          "team"
         ]
       }
     },

@@ -28,6 +28,7 @@ from studio_api.routes.escalations import router as escalations_router
 from studio_api.routes.health import router as health_router
 from studio_api.routes.repositories import router as repositories_router
 from studio_api.routes.stages import router as stages_router
+from studio_api.routes.team import router as team_router
 from studio_api.routes.tickets import router as tickets_router
 
 # Domain errors map to HTTP status once, here, rather than by every handler. The
@@ -125,6 +126,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(audit_router)
     app.include_router(repositories_router)
     app.include_router(escalations_router)
+    app.include_router(team_router)
     # The versioned surface the cockpit and external clients target. The unprefixed
     # routes stay for the existing CLI/tests during the transition.
     for versioned in (
@@ -134,6 +136,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         audit_router,
         repositories_router,
         escalations_router,
+        team_router,
     ):
         app.include_router(versioned, prefix="/api/v1")
     _websocket_route(app)
