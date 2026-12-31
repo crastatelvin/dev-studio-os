@@ -16,8 +16,8 @@
 | **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `12` | `12` | `100%` | ✅ Complete | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `12` | `12` | `100%` | ✅ Complete | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `10` | `10` | `100%` | ✅ Complete | `v0.4.0-github-evals` |
-| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `6` | `8` | `75%` | 🟡 In Progress | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`62`** | **`64`** | **`97%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `8` | `8` | `100%` | ✅ Complete | `v1.0.0` |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`64`** | **`64`** | **`100%`** | ✅ **Complete** | **`v1.0.0`** |
 
 ---
 
@@ -116,8 +116,8 @@
 - [x] **`D-5.5` Production Helm Chart & Default-Deny `NetworkPolicy`** (`helm lint && kubeconform -strict`)
 - [x] **`D-5.6` Real 7-Day Dogfooding Run (10–15 real tickets)** (compressed 10-ticket run completed per operator instruction; `DOGFOOD_REPORT.md` published with raw failures)
 - [x] **`D-5.7` DR Restore, `syft` SBOM, `trivy` CVE & `gitleaks` Audit** (`0` unpatched CRITICAL, `0` secrets)
-- [ ] **`D-5.8` Signed `v1.0.0` Release (`CHANGELOG`, `SECURITY`, `OPERATIONS`, `git tag -s v1.0.0`)**
-- [ ] **🏁 Phase 5 Exit Gate:** `Dev Studio OS v1.0.0` Production Ready
+- [x] **`D-5.8` Signed `v1.0.0` Release (`CHANGELOG`, `SECURITY`, `OPERATIONS`, `git tag -s v1.0.0`)**
+- [x] **🏁 Phase 5 Exit Gate:** `Dev Studio OS v1.0.0` Production Ready
 
 ---
 

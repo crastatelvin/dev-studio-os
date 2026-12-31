@@ -3,10 +3,11 @@
 All notable changes to Dev Studio OS are recorded here. Versions are Git tags; the
 project follows semantic versioning from the Phase milestones.
 
-## Unreleased — v1.0.0 release candidate
+## v1.0.0 — 2026-12-31
 
-Release preparation is complete in code and documentation; the final signed `v1.0.0`
-tag remains gated on human sign-off for D-5.8 and the Phase 5 exit gate; the D-5.6 compressed 10-ticket dogfood report is published in `DOGFOOD_REPORT.md`.
+Release includes the compressed 10-ticket D-5.6 dogfood report (`DOGFOOD_REPORT.md`);
+its free-tier model failures and the D-4.8 baseline failure analysis are documented
+honestly in `EVAL_BASELINE.md`.
 
 ### Added
 - Durable leased queue worker (`D-5.3`) with crash-safe ticket resume and `studio worker`.
