@@ -3297,6 +3297,7 @@ name = "studio-orchestrator"
 version = "0.0.1"
 source = { editable = "packages/orchestrator" }
 dependencies = [
+    { name = "httpx" },
     { name = "langgraph" },
     { name = "studio-core" },
     { name = "studio-db" },
@@ -3309,6 +3310,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
     { name = "langgraph", specifier = ">=0.2.60" },
     { name = "studio-core", editable = "packages/core" },
     { name = "studio-db", editable = "packages/db" },
