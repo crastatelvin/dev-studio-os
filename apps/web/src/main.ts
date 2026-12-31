@@ -1,6 +1,7 @@
 /** Dev Studio OS — Review Cockpit shell (D-3.3). */
 import { fetchTickets, renderBoard, type TicketRow } from "./board";
 import { fetchCockpit, renderCockpit } from "./cockpit";
+import { answerEscalation, fetchEscalations, renderInbox } from "./inbox";
 import { NAV, parseRoute, routePath, type Route } from "./router";
 import { bindShortcuts } from "./shortcuts";
 import { LiveStore } from "./store";
@@ -36,11 +37,32 @@ function render(root: HTMLElement, route: Route): void {
   if (route.name === "cockpit") {
     void fetchCockpit(route.ticketId).then(({ ticket, stages }) => renderCockpit(main, ticket, stages));
   }
+  if (route.name === "inbox") {
+    void loadInbox(main);
+  }
 }
 
 function navigate(route: Route): void {
   window.history.pushState({}, "", routePath(route));
   render(document.body, route);
+}
+
+let inboxIndex = 0;
+
+async function loadInbox(main: HTMLElement): Promise<void> {
+  const rows = await fetchEscalations();
+  const draw = (): void =>
+    renderInbox(
+      main,
+      rows,
+      inboxIndex,
+      (i) => { inboxIndex = i; draw(); },
+      (row, answer) => {
+        const token = window.localStorage.getItem("studio.humanToken") ?? "";
+        void answerEscalation(row.id, answer, "human", token).then(() => loadInbox(main));
+      },
+    );
+  draw();
 }
 
 export function start(): void {
@@ -50,8 +72,8 @@ export function start(): void {
   bindShortcuts(window, {
     "mod+k": () => navigate({ name: "board" }),
     "mod+shift+k": () => navigate({ name: "inbox" }),
-    j: () => navigate({ name: "inbox" }),
-    k: () => navigate({ name: "board" }),
+    j: () => { inboxIndex += 1; },
+    k: () => { inboxIndex = Math.max(0, inboxIndex - 1); },
     "1": () => navigate({ name: "board" }),
     "2": () => navigate({ name: "inbox" }),
     "3": () => navigate({ name: "metrics" }),
