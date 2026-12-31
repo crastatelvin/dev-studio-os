@@ -7,11 +7,28 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "check:bundle": "vite build && node scripts/check-bundle.mjs",
-    "test:e2e": "vite build && playwright test"
+    "test:e2e": "vite build && playwright test",
+    "dev": "vite --host 127.0.0.1 --port 5173"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
     "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "4.3.5",
     "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "6.0.2",
+    "@fontsource-variable/geist-mono": "6.0.2",
+    "@fontsource-variable/newsreader": "6.0.3",
+    "@phosphor-icons/react": "2.1.10",
+    "cmdk": "1.1.1",
+    "motion": "15.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8"
   }
 }
