@@ -38,6 +38,8 @@ from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import Completion
 from studio_routing.retry import RetryPolicy
 
+pytestmark = pytest.mark.unit
+
 # A well-formed answer, in the shape ``architect.j2`` asks for. It is JSON rather than
 # prose because D-2.2 makes the schema the contract: an answer that cannot be parsed is
 # refused, so a prose fixture here would only be testing the old leniency.

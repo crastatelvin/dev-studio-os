@@ -29,6 +29,8 @@ from studio_employees.spec_guard import (
     resolve_lane,
 )
 
+pytestmark = pytest.mark.unit
+
 SETTINGS = load_settings()
 
 

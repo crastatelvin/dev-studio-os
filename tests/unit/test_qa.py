@@ -34,6 +34,8 @@ from studio_orchestrator.tickets import TicketService
 from studio_routing.provider import Completion
 from studio_routing.retry import RetryPolicy
 
+pytestmark = pytest.mark.unit
+
 BASE = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
 SPEC = SpecContract(
