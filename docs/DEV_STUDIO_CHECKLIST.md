@@ -13,11 +13,11 @@
 | --- | --- | :---: | :---: | :---: | --- | --- |
 | **Phase 0** — Foundation & Sandbox | `D-0.1` → `D-0.8` | `8` | `8` | `100%` | ✅ Complete | `v0.0.1-init` |
 | **Phase 1** — Core, Worktrees & Integrity | `D-1.1` → `D-1.14` | `14` | `14` | `100%` | ✅ Complete | `v0.1.0-core-guards` |
-| **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `5` | `12` | `42%` | 🟡 In Progress | `v0.2.0-pod` |
+| **Phase 2** — 5-Employee Pod & Orchestrator | `D-2.1` → `D-2.12` | `6` | `12` | `50%` | 🟡 In Progress | `v0.2.0-pod` |
 | **Phase 3** — Review Cockpit UI & API | `D-3.1` → `D-3.12` | `0` | `12` | `0%` | ⬜ Not Started | `v0.3.0-cockpit` |
 | **Phase 4** — GitHub, Golden Evals & DORA | `D-4.1` → `D-4.10` | `0` | `10` | `0%` | ⬜ Not Started | `v0.4.0-github-evals` |
 | **Phase 5** — Postgres, MicroVM & Dogfood | `D-5.1` → `D-5.8` | `0` | `8` | `0%` | ⬜ Not Started | `v1.0.0` |
-| **TOTAL** | **`D-0.1` → `D-5.8`** | **`27`** | **`64`** | **`42%`** | 🟡 **In Progress** | **`v1.0.0`** |
+| **TOTAL** | **`D-0.1` → `D-5.8`** | **`28`** | **`64`** | **`44%`** | 🟡 **In Progress** | **`v1.0.0`** |
 
 ---
 
@@ -62,7 +62,7 @@
 - [x] **`D-2.3` Employee 2a: `QA Sealed Test Author` (`qa.py`)** (writes failing test first; rejects tautological always-green tests; seals SHA-256)
 - [x] **`D-2.4` Employee 2b: `Builder Engineer` (`builder.py`)** (worktree, `apply_diff`, LSP loop, `max_attempts=3`, escape hatch)
 - [x] **`D-2.5` Employee 3: `QA Verify` (`qa_verify.py`)** (coverage delta, edge cases, optional Playwright screenshot diff)
-- [ ] **`D-2.6` Employee 4: `Cross-Family Security & Code Reviewer` (`reviewer.py`)** (strips Builder prose CoT; catches SQLi fixture)
+- [x] **`D-2.6` Employee 4: `Cross-Family Security & Code Reviewer` (`reviewer.py`)** (strips Builder prose CoT; catches SQLi fixture)
 - [ ] **`D-2.7` Employee 5: `Release Scribe` (`scribe.py`)** (must quote actual check exit codes & log SHAs)
 - [ ] **`D-2.8` 16-State Ticket Machine (`machine.py`)** (illegal transitions rejected; full audit trail)
 - [ ] **`D-2.9` WIP Cap & Path-Lock Scheduler (`scheduler.py`)** (`wip_review_cap`, overlapping-path queue, `<250ms` `halt()`)
