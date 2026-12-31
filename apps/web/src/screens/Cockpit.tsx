@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { transitionTicket } from "../lib/tickets";
 import {
   fetchCockpit,
   tamperEvidence,
@@ -287,23 +288,10 @@ export function Cockpit({ ticketId }: { readonly ticketId: string }) {
 
   async function transition(to: "MERGING" | "BUILDING" | "REJECTED", reason: string) {
     setBusy(true);
-    const token = window.localStorage.getItem("studio.humanToken") ?? "";
     try {
-      const response = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/transition`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ to, actor: "human", reason }),
-      });
-      if (response.ok) {
-        toast.success("Decision recorded", { description: "The audit chain now holds this action." });
-        setRefresh((value) => value + 1);
-      } else {
-        const payload = (await response.json().catch(() => ({}))) as { message?: string };
-        toast.error("Decision failed", { description: payload.message ?? `HTTP ${response.status}` });
-      }
+      await transitionTicket(ticketId, to, "human", reason);
+      toast.success("Decision recorded", { description: "The audit chain now holds this action." });
+      setRefresh((value) => value + 1);
     } catch (err) {
       toast.error("Decision failed", { description: err instanceof Error ? err.message : "Network error" });
     } finally {

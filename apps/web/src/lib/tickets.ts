@@ -49,8 +49,12 @@ export interface LegalMoves {
   readonly moves: ReadonlyArray<string>;
 }
 
-export async function createTicket(input: TicketCreateInput): Promise<TicketOut> {
-  return apiFetch<TicketOut>("/api/v1/tickets", { method: "POST", body: input });
+export async function createTicket(input: TicketCreateInput, idempotencyKey?: string): Promise<TicketOut> {
+  return apiFetch<TicketOut>("/api/v1/tickets", {
+    method: "POST",
+    body: input,
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+  });
 }
 
 export async function transitionTicket(

@@ -1016,3 +1016,172 @@
     justify-content: flex-start;
   }
 }
+
+
+.preference-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.preference-row:last-of-type {
+  border-bottom: none;
+}
+
+.preference-row strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.preference-row p {
+  margin: 3px 0 0;
+  color: var(--color-fg-muted);
+  font-size: 0.74rem;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.segmented button {
+  padding: 5px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  color: var(--color-fg);
+}
+
+.segmented button.is-active {
+  background: var(--color-copper-dim);
+  color: var(--color-copper-strong);
+}
+
+html[data-density="compact"] .page {
+  padding-top: 18px;
+  padding-bottom: 44px;
+}
+
+html[data-density="compact"] .screen {
+  gap: 14px;
+}
+
+html[data-density="compact"] .repo-card,
+html[data-density="compact"] .settings-card,
+html[data-density="compact"] .onboarding-step,
+html[data-density="compact"] .onboarding-footer {
+  padding: 14px;
+}
+
+html[data-density="compact"] .nav-item {
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+html[data-density="compact"] .lane {
+  min-height: 220px;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (max-width: 760px) {
+  .preference-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+}
+
+
+.error-boundary {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(800px 420px at 70% -10%, rgba(213, 155, 107, 0.1), transparent 60%),
+    var(--color-bg);
+}
+
+.error-boundary-card {
+  width: min(520px, 100%);
+  padding: 26px;
+  border: 1px solid rgba(238, 145, 132, 0.28);
+  border-radius: 18px;
+  background: var(--color-bg-elev);
+  box-shadow: var(--shadow-overlay);
+}
+
+.error-boundary-card h1 {
+  margin: 4px 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 500;
+}
+
+.error-boundary-card p {
+  margin: 0 0 10px;
+  color: var(--color-fg-muted);
+  font-size: 0.88rem;
+}
+
+.error-boundary-ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px !important;
+  font-family: var(--font-mono);
+  font-size: 0.72rem !important;
+}
+
+.error-boundary-ref code {
+  padding: 3px 7px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 7px;
+  color: var(--color-copper-strong);
+}
+
+.error-boundary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.step-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--color-copper-strong);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  text-decoration: none;
+}
+
+.step-doc:hover {
+  text-decoration: underline;
+}

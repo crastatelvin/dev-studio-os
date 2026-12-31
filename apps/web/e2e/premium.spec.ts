@@ -20,6 +20,9 @@ test.describe("premium foundation", () => {
 
     await expect(page.getByRole("button", { name: /Workspace Atlas web/i })).toBeVisible();
     await expect(page.locator(".breadcrumbs")).toContainText("Atlas web");
+
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Workspace Atlas web/i })).toBeVisible();
   });
 
   test("sign-in unlocks human controls and pause/resume", async ({ page }) => {
@@ -75,8 +78,9 @@ test.describe("premium foundation", () => {
     const transitionRequest = page.waitForRequest((request) =>
       request.url().endsWith("/transition") && request.method() === "POST",
     );
-    await dialog.getByRole("button", { name: "Create ticket" }).click();
+    await dialog.getByRole("button", { name: "Create & start" }).click();
     const created = await createRequest;
+    expect(created.headers()["idempotency-key"]).toBeTruthy();
     expect(created.postDataJSON()).toMatchObject({
       repo_id: "repo-2",
       title: "Add an export button",
@@ -89,6 +93,52 @@ test.describe("premium foundation", () => {
     await mockStudio(page, { healthFail: true });
     await page.goto("/");
     await expect(page.locator(".global-banner.error-banner")).toContainText("Studio API unreachable.");
+  });
+
+  test("preferences survive reload and reset cleanly", async ({ page }) => {
+    await mockStudio(page);
+    await page.goto("/settings");
+    await expect(page.locator(".settings-card").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Compact" }).click();
+    await page.getByRole("button", { name: "Reduce motion" }).click();
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.reload();
+    await expect(page.locator(".settings-card").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
+    await expect(page.locator(".app-shell")).toHaveClass(/is-collapsed/);
+
+    await page.getByRole("button", { name: "Reset preferences" }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable");
+    await expect(page.locator(".app-shell")).not.toHaveClass(/is-collapsed/);
+  });
+
+  test("empty workspace redirects to onboarding without a dead end", async ({ page }) => {
+    await mockStudio(page, { emptyRepos: true });
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.getByRole("heading", { name: "Set up the studio" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add repository" })).toBeVisible();
+  });
+
+  test("a forbidden action opens the sign-in gate", async ({ page }) => {
+    await withToken(page);
+    await mockStudio(page);
+    await page.route("**/api/v1/repositories/repo-1", (route) =>
+      route.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "studio.forbidden", message: "Human approval required" }),
+      }),
+    );
+    await page.goto("/repositories");
+    await expect(page.locator(".repo-card").first()).toBeVisible();
+    await page.getByRole("button", { name: "Limits" }).first().click();
+    const limits = page.getByRole("dialog", { name: /Repository limits/ });
+    await limits.getByRole("button", { name: "Save limits" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign in to act" })).toBeVisible();
   });
 
   test("repositories, settings, and onboarding have no blocking axe issues", async ({ page }) => {

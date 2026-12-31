@@ -11,6 +11,9 @@ export interface Repository {
   readonly tickets_total: number;
   readonly tickets_active: number;
   readonly cost_spent_usd: number;
+  readonly merged_tickets: number;
+  readonly rejected_tickets: number;
+  readonly success_rate: number | null;
 }
 
 export interface RepositoryCreate {

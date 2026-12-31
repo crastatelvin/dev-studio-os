@@ -28,6 +28,10 @@ export async function resumeStudio(reason: string): Promise<StudioState> {
   return apiFetch<StudioState>("/api/v1/studio/resume", { method: "POST", body: { reason } });
 }
 
+export async function fetchWsTicket(): Promise<{ readonly ticket: string }> {
+  return apiFetch<{ readonly ticket: string }>("/api/v1/ws-ticket", { method: "POST" });
+}
+
 export interface Health {
   readonly status: string;
   readonly database: boolean;

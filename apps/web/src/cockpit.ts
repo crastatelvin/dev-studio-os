@@ -1,5 +1,8 @@
 /** Screen 2 — Spec-to-PR Review Cockpit at /t/:id (D-3.5): spec, locked tests, evidence. */
 
+import { apiFetch } from "./lib/api";
+import { transitionTicket } from "./lib/tickets";
+
 export interface TicketDetail {
   readonly id: string;
   readonly title: string;
@@ -80,25 +83,30 @@ export async function fetchCockpit(ticketId: string): Promise<{
   checks: GateCheckRow[];
 }> {
   const base = `/api/v1/tickets/${encodeURIComponent(ticketId)}`;
-  const [t, s, e, v, sp, d, c] = await Promise.all([
-    fetch(base),
-    fetch(`${base}/stages`),
-    fetch(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`),
-    fetch(`${base}/visual-diff`),
-    fetch(`${base}/spec`),
-    fetch(`${base}/diff`),
-    fetch(`${base}/checks`),
+  const optional = async <T,>(promise: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await promise;
+    } catch {
+      return fallback;
+    }
+  };
+  const [ticket, stages, escalations, visual, spec, diffPayload, checks] = await Promise.all([
+    optional(apiFetch<TicketDetail>(base), null),
+    optional(apiFetch<StageRow[]>(`${base}/stages`), [] as StageRow[]),
+    optional(apiFetch<TamperRow[]>(`/api/v1/escalations?status=open&ticket_id=${encodeURIComponent(ticketId)}`), [] as TamperRow[]),
+    optional(apiFetch<VisualDiff>(`${base}/visual-diff`), null),
+    optional(apiFetch<SpecContract>(`${base}/spec`), null),
+    optional(apiFetch<{ diff?: string }>(`${base}/diff`), {} as { diff?: string }),
+    optional(apiFetch<GateCheckRow[]>(`${base}/checks`), [] as GateCheckRow[]),
   ]);
-  const escalations = e.ok ? ((await e.json()) as TamperRow[]) : [];
-  const diffPayload = d.ok ? ((await d.json()) as { diff?: string }) : {};
   return {
-    ticket: t.ok ? ((await t.json()) as TicketDetail) : null,
-    stages: s.ok ? ((await s.json()) as StageRow[]) : [],
+    ticket,
+    stages,
     tamper: escalations.filter((row) => row.kind === "TAMPER"),
-    visual: v.ok ? ((await v.json()) as VisualDiff) : null,
-    spec: sp.ok ? ((await sp.json()) as SpecContract) : null,
+    visual,
+    spec,
     diff: typeof diffPayload.diff === "string" ? diffPayload.diff : "",
-    checks: c.ok ? ((await c.json()) as GateCheckRow[]) : [],
+    checks,
   };
 }
 
@@ -149,22 +157,9 @@ async function decideTicket(
   reason: string,
   statusEl: HTMLElement,
 ): Promise<boolean> {
-  const token = window.localStorage.getItem("studio.humanToken") ?? "";
   statusEl.textContent = "Submitting decision…";
   try {
-    const response = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}/transition`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ to, actor: "human", reason }),
-    });
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => ({}))) as { message?: string };
-      statusEl.textContent = payload.message ?? `Decision failed (${response.status})`;
-      return false;
-    }
+    await transitionTicket(ticketId, to, "human", reason);
     statusEl.textContent = "Decision recorded.";
     return true;
   } catch (error) {

@@ -1,5 +1,7 @@
 /** Screen 5 — DORA, Cost & Audit Telemetry at /metrics (D-3.8). */
 
+import { apiFetch } from "./lib/api";
+
 export interface MetricsPayload {
   readonly tickets_total: number;
   readonly tickets_by_status: Record<string, number>;
@@ -7,15 +9,20 @@ export interface MetricsPayload {
 }
 
 export async function fetchMetrics(): Promise<MetricsPayload | null> {
-  const response = await fetch("/api/v1/metrics");
-  return response.ok ? ((await response.json()) as MetricsPayload) : null;
+  try {
+    return await apiFetch<MetricsPayload>("/api/v1/metrics");
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyChain(): Promise<{ ok: boolean; detail: string }> {
-  const response = await fetch("/api/v1/audit/verify");
-  if (!response.ok) return { ok: false, detail: `HTTP ${response.status}` };
-  const body = (await response.json()) as { ok?: boolean; detail?: string };
-  return { ok: body.ok === true, detail: body.detail ?? "" };
+  try {
+    const body = await apiFetch<{ ok?: boolean; detail?: string }>("/api/v1/audit/verify");
+    return { ok: body.ok === true, detail: body.detail ?? "" };
+  } catch (error) {
+    return { ok: false, detail: error instanceof Error ? error.message : "Audit chain unavailable" };
+  }
 }
 
 export function renderMetrics(

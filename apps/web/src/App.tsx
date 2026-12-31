@@ -29,8 +29,9 @@ import { Settings } from "./screens/Settings";
 import { Onboarding } from "./screens/Onboarding";
 import { ANONYMOUS_ME, can, fetchMe, type Me } from "./lib/me";
 import { fetchRepositories, type Repository } from "./lib/repos";
-import { fetchHealth, fetchStudioState, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
-import { setHumanToken } from "./lib/api";
+import { fetchHealth, fetchStudioState, fetchWsTicket, haltStudio, resumeStudio, RUNNING_STATE, type Health, type StudioState } from "./lib/studio";
+import { getHumanToken, setHumanToken } from "./lib/api";
+import { usePreferences } from "./lib/preferences";
 
 const ROUTE_TITLE: Record<Route["name"], string> = {
   board: "Studio Floor",
@@ -60,14 +61,18 @@ function errorMessage(error: unknown): string {
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [connection, setConnection] = useState<"local" | "connecting" | "live">("local");
+  const { preferences, setPreference, resetPreferences } = usePreferences();
+  const collapsed = preferences.sidebarCollapsed;
+  const activeRepoId = preferences.lastRepoId;
+  const [connection, setConnection] = useState<"local" | "connecting" | "live" | "reconnecting">("local");
+  const [lastSync, setLastSync] = useState<number | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState(0);
   const [me, setMe] = useState<Me>(ANONYMOUS_ME);
   const [health, setHealth] = useState<Health | null>(null);
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
   const [repos, setRepos] = useState<Repository[]>([]);
-  const [activeRepoId, setActiveRepoId] = useState<string | null>(() => window.localStorage.getItem("studio.activeRepoId"));
+  const [reposLoaded, setReposLoaded] = useState(false);
   const [studioState, setStudioState] = useState<StudioState>(RUNNING_STATE);
   const [boardRefresh, setBoardRefresh] = useState(0);
   const [authOpen, setAuthOpen] = useState(false);
@@ -90,7 +95,10 @@ export function App() {
 
   const refreshRepos = useCallback(() => {
     fetchRepositories()
-      .then((rows) => setRepos(rows))
+      .then((rows) => {
+        setRepos(rows);
+        setReposLoaded(true);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -105,6 +113,7 @@ export function App() {
       .then((next) => {
         setHealth(next);
         setApiState("online");
+        setLastSync(Date.now());
       })
       .catch(() => setApiState("offline"));
   }, []);
@@ -124,6 +133,24 @@ export function App() {
       window.clearInterval(healthTimer);
     };
   }, [refreshHealth, refreshStudio, refreshRepos, refreshInbox]);
+
+  useEffect(() => {
+    const onAuthExpired = () => {
+      setHumanToken(null);
+      setMe(ANONYMOUS_ME);
+      setConnection("local");
+      setAuthNotice("Your human session expired. Sign in again to act.");
+      setAuthOpen(true);
+    };
+    window.addEventListener("studio:auth-expired", onAuthExpired);
+    return () => window.removeEventListener("studio:auth-expired", onAuthExpired);
+  }, []);
+
+  useEffect(() => {
+    if (reposLoaded && repos.length === 0 && route.name === "board") {
+      navigate({ name: "onboarding" });
+    }
+  }, [reposLoaded, repos.length, route.name, navigate]);
 
   useEffect(() => {
     const onInbox = () => refreshInbox();
@@ -174,36 +201,60 @@ export function App() {
         setQuickJumpOpen(false);
         setShortcutsOpen(false);
       }
-      if (event.key === "[") setCollapsed((value) => !value);
+      if (event.key === "[") setPreference("sidebarCollapsed", !preferences.sidebarCollapsed);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
+  }, [navigate, preferences.sidebarCollapsed, setPreference]);
 
   useEffect(() => {
     if (!me.authenticated) {
       setConnection("local");
       return;
     }
-    const token = window.localStorage.getItem("studio.humanToken") ?? "";
+    const token = getHumanToken();
     if (!token) return;
     let cancelled = false;
     let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let attempts = 0;
     setConnection("connecting");
-    void fetch("/api/v1/ws-ticket", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (response) => (response.ok ? ((await response.json()) as { ticket?: string }) : null))
-      .then((payload) => {
-        if (cancelled || !payload?.ticket) return;
+
+    const scheduleReconnect = () => {
+      if (cancelled || reconnectTimer !== null) return;
+      attempts += 1;
+      const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempts - 1, 5));
+      setConnection("reconnecting");
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, delay);
+    };
+
+    const connect = async () => {
+      if (cancelled) return;
+      if (reconnectTimer === null) setConnection(attempts === 0 ? "connecting" : "reconnecting");
+      try {
+        const payload = await fetchWsTicket();
+        if (cancelled || !payload.ticket) return;
         const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
         socket = new WebSocket(
           `${scheme}//${window.location.host}/ws?ticket=${encodeURIComponent(payload.ticket)}`,
         );
-        socket.addEventListener("open", () => setConnection("live"));
-        socket.addEventListener("close", () => setConnection("local"));
-        socket.addEventListener("error", () => setConnection("local"));
+        socket.addEventListener("open", () => {
+          attempts = 0;
+          setConnection("live");
+          setLastSync(Date.now());
+          window.dispatchEvent(new CustomEvent("studio:tickets"));
+          window.dispatchEvent(new CustomEvent("studio:escalations"));
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => {
+          socket?.close();
+        });
         socket.addEventListener("message", (event) => {
           try {
             const parsed = JSON.parse(String(event.data)) as { type?: string; event?: string };
@@ -212,30 +263,33 @@ export function App() {
             if (kind.includes("escalation") || kind.includes("decision")) window.dispatchEvent(new CustomEvent("studio:escalations"));
             if (kind.includes("studio")) window.dispatchEvent(new CustomEvent("studio:state"));
             if (kind.includes("repo")) window.dispatchEvent(new CustomEvent("studio:repositories"));
+            setLastSync(Date.now());
           } catch {
             /* ignore non-JSON frames */
           }
         });
-      })
-      .catch(() => {
-        if (!cancelled) setConnection("local");
-      });
+      } catch {
+        scheduleReconnect();
+      }
+    };
+
+    void connect();
     return () => {
       cancelled = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       socket?.close();
     };
   }, [me.authenticated]);
 
   const selectRepo = useCallback((repoId: string | null) => {
-    setActiveRepoId(repoId);
-    if (repoId) window.localStorage.setItem("studio.activeRepoId", repoId);
-    else window.localStorage.removeItem("studio.activeRepoId");
-  }, []);
+    setPreference("lastRepoId", repoId);
+  }, [setPreference]);
 
   const handleSignOut = useCallback(() => {
     setHumanToken(null);
     setMe(ANONYMOUS_ME);
     setConnection("local");
+    setAuthNotice(null);
     toast.success("Signed out. The studio is read-only again.");
   }, []);
 
@@ -370,8 +424,9 @@ export function App() {
             <button
               type="button"
               className="icon-button collapse-button"
-              onClick={() => setCollapsed((value) => !value)}
+              onClick={() => setPreference("sidebarCollapsed", !preferences.sidebarCollapsed)}
               aria-label="Toggle navigation"
+              aria-pressed={collapsed}
             >
               <SidebarSimple size={18} />
             </button>
@@ -395,9 +450,12 @@ export function App() {
                 <CommandIcon size={11} /> K
               </kbd>
             </button>
-            <div className={`live-pill live-${connection}`} title="Local live connection">
+            <div
+              className={`live-pill live-${connection === "reconnecting" ? "connecting" : connection}`}
+              title={connection === "live" && lastSync ? "API live · last sync " + new Date(lastSync).toLocaleTimeString() : "Local live connection"}
+            >
               <span className="live-dot" />
-              {connection === "live" ? "Live" : connection === "connecting" ? "Linking" : "Local"}
+              {connection === "live" ? "Live" : connection === "connecting" ? "Linking" : connection === "reconnecting" ? "Reconnecting" : "Local"}
             </div>
           </div>
         </header>
@@ -413,6 +471,12 @@ export function App() {
             {health && !health.audit_chain_ok && (
               <div className="global-banner error-banner" role="alert">
                 <strong>Audit chain is broken.</strong> {health.audit_detail}
+              </div>
+            )}
+            {authNotice && (
+              <div className="global-banner error-banner" role="alert">
+                <strong>Session expired.</strong> {authNotice}
+                <button type="button" className="banner-action" onClick={() => setAuthOpen(true)}>Sign in</button>
               </div>
             )}
             {studioState.halted && (
@@ -453,7 +517,11 @@ export function App() {
                 me={me}
                 health={health}
                 apiState={apiState}
-                socketState={connection === "live" ? "live" : connection === "connecting" ? "connecting" : "offline"}
+                socketState={connection}
+                lastSync={lastSync}
+                preferences={preferences}
+                onChangePreference={setPreference}
+                onResetPreferences={resetPreferences}
                 onSignIn={() => setAuthOpen(true)}
                 onSignOut={handleSignOut}
                 onOpenRepositories={() => navigate({ name: "repositories" })}
@@ -467,6 +535,7 @@ export function App() {
                 onSignIn={() => setAuthOpen(true)}
                 onOpenRepositories={() => navigate({ name: "repositories" })}
                 onOpenBoard={() => navigate({ name: "board" })}
+                onOpenTeam={() => navigate({ name: "team" })}
               />
             )}
           </motion.div>
@@ -510,6 +579,7 @@ export function App() {
         onClose={() => setAuthOpen(false)}
         onSignedIn={(next) => {
           setMe(next);
+          setAuthNotice(null);
           refreshStudio();
           toast.success("Signed in as " + next.display_name + ".");
         }}
@@ -520,6 +590,10 @@ export function App() {
         repos={repos}
         defaultRepoId={activeRepoId}
         onCreated={() => setBoardRefresh((value) => value + 1)}
+        onOpenTicket={(ticketId) => {
+          setNewTicketOpen(false);
+          navigate({ name: "cockpit", ticketId });
+        }}
       />
       <HaltDialog
         open={haltMode !== null}

@@ -222,6 +222,8 @@ export function Repositories({
                 <div><dt>Total tickets</dt><dd>{repo.tickets_total}</dd></div>
                 <div><dt>Spent</dt><dd>${repo.cost_spent_usd.toFixed(2)}</dd></div>
                 <div><dt>Budget ceiling</dt><dd>{repo.budget_ceiling_usd === null ? "No ceiling" : "$" + repo.budget_ceiling_usd.toFixed(2)}</dd></div>
+                <div><dt>Merged</dt><dd>{repo.merged_tickets}</dd></div>
+                <div><dt>Success</dt><dd>{repo.success_rate === null ? "—" : Math.round(repo.success_rate * 100) + "%"}</dd></div>
               </dl>
               <div className="repo-card-actions">
                 <button type="button" className="btn" onClick={() => onChoose(repo.id)} disabled={repo.id === activeRepoId}>

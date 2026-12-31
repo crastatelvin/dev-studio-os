@@ -41,6 +41,9 @@ class RepositoryOut(BaseModel):
     tickets_total: int = 0
     tickets_active: int = 0
     cost_spent_usd: float = 0.0
+    merged_tickets: int = 0
+    rejected_tickets: int = 0
+    success_rate: float | None = None
 
 
 class RepositoryUpdate(BaseModel):
@@ -81,12 +84,18 @@ async def _repository_out(session: SessionDep, repo: Repository) -> RepositoryOu
     total = 0
     active = 0
     spend = 0.0
+    counts: dict[str, int] = {}
     terminal = {state.value for state in TERMINAL_STATES}
     for ticket_status, count, cost in rows.all():
+        key = str(ticket_status)
+        counts[key] = counts.get(key, 0) + int(count)
         total += int(count)
         spend += float(cost or 0)
-        if str(ticket_status) not in terminal:
+        if key not in terminal:
             active += int(count)
+    merged = counts.get("MERGED", 0)
+    rejected = counts.get("REJECTED", 0)
+    decided = merged + rejected
     budget = repo.budget_ceiling_usd
     return RepositoryOut(
         id=repo.id,
@@ -99,6 +108,9 @@ async def _repository_out(session: SessionDep, repo: Repository) -> RepositoryOu
         tickets_total=total,
         tickets_active=active,
         cost_spent_usd=round(spend, 6),
+        merged_tickets=merged,
+        rejected_tickets=rejected,
+        success_rate=round(merged / decided, 4) if decided else None,
     )
 
 

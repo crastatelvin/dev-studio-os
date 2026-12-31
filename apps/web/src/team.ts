@@ -1,5 +1,7 @@
 /** Screen 4 — Employees, Routing & Eval Lab at /team (D-3.7, D-4.3). */
 
+import { apiFetch } from "./lib/api";
+
 export interface RoleRow {
   readonly role: string;
   readonly model_id: string;
@@ -63,17 +65,19 @@ const EMPTY_EVALS: EvalComparison = {
   chart: { x: "median_cost_usd", y: "pass_at_1", points: [] },
 };
 
+async function orFallback<T>(path: string, fallback: T): Promise<T> {
+  try {
+    return await apiFetch<T>(path);
+  } catch {
+    return fallback;
+  }
+}
+
 export async function fetchTeam(): Promise<TeamPayload> {
-  const [teamResponse, evalResponse] = await Promise.all([
-    fetch("/api/v1/team"),
-    fetch("/api/v1/evals"),
+  const [team, evals] = await Promise.all([
+    orFallback<Omit<TeamPayload, "evals">>("/api/v1/team", { roles: [], maker_checker_ok: false, lanes: [] }),
+    orFallback<EvalComparison>("/api/v1/evals", EMPTY_EVALS),
   ]);
-  const team = teamResponse.ok
-    ? ((await teamResponse.json()) as Omit<TeamPayload, "evals">)
-    : { roles: [], maker_checker_ok: false, lanes: [] };
-  const evals = evalResponse.ok
-    ? ((await evalResponse.json()) as EvalComparison)
-    : EMPTY_EVALS;
   return { ...team, evals };
 }
 

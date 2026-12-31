@@ -192,6 +192,9 @@ export const REPOSITORIES = [
     tickets_total: 3,
     tickets_active: 1,
     cost_spent_usd: 0.5413,
+    merged_tickets: 1,
+    rejected_tickets: 0,
+    success_rate: 1,
   },
   {
     id: "repo-2",
@@ -204,6 +207,9 @@ export const REPOSITORIES = [
     tickets_total: 0,
     tickets_active: 0,
     cost_spent_usd: 0,
+    merged_tickets: 0,
+    rejected_tickets: 0,
+    success_rate: null,
   },
 ];
 
@@ -244,12 +250,14 @@ export interface MockOptions {
   readonly authenticated?: boolean;
   readonly halted?: boolean;
   readonly healthFail?: boolean;
+  readonly emptyRepos?: boolean;
 }
 
 export async function mockStudio(page: Page, options: MockOptions = {}): Promise<void> {
   let authenticated = options.authenticated ?? false;
   let halted = options.halted ?? false;
   let haltReason: string | null = halted ? "Cost review" : null;
+  const repoList = options.emptyRepos ? [] : REPOSITORIES;
   const studioState = () => ({
     halted,
     reason: halted ? haltReason : null,
@@ -299,9 +307,12 @@ export async function mockStudio(page: Page, options: MockOptions = {}): Promise
           tickets_total: 0,
           tickets_active: 0,
           cost_spent_usd: 0,
+          merged_tickets: 0,
+          rejected_tickets: 0,
+          success_rate: null,
         });
       }
-      return json(REPOSITORIES);
+      return json(repoList);
     }
     if (path.startsWith("/api/v1/repositories/")) {
       if (!operator) return json({ code: "studio.unauthorized", message: "Human credential required" }, 401);

@@ -5,6 +5,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly detail: unknown;
   readonly requiresAuth: boolean;
+  readonly retryable: boolean;
 
   constructor(message: string, status: number, code: string, detail: unknown = null) {
     super(message);
@@ -13,6 +14,7 @@ export class ApiError extends Error {
     this.code = code;
     this.detail = detail;
     this.requiresAuth = status === 401 || status === 403;
+    this.retryable = status === 0 || status === 429 || status >= 500;
   }
 }
 
@@ -83,6 +85,15 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
       payload = null;
     }
     const { message, code } = messageFromPayload(payload, "Request failed (" + response.status + ")");
+    if (response.status === 401 || response.status === 403) {
+      try {
+        window.dispatchEvent(
+          new CustomEvent("studio:auth-expired", { detail: { status: response.status, path } }),
+        );
+      } catch {
+        // Private browsing can restrict CustomEvent dispatch; the error still throws.
+      }
+    }
     throw new ApiError(message, response.status, code, payload);
   }
   if (response.status === 204) return undefined as T;

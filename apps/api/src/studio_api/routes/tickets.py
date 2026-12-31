@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, status
 from sqlalchemy import select
 from studio_core.enums import Role, StageOutcome, TicketState
 from studio_core.errors import NotFoundError
@@ -34,7 +34,11 @@ def _service(session: SessionDep) -> TicketService:
 
 @router.post("", response_model=TicketOut, status_code=status.HTTP_201_CREATED)
 async def create_ticket(
-    body: TicketCreate, session: SessionDep, cfg: SettingsDep, _human: HumanDep
+    body: TicketCreate,
+    session: SessionDep,
+    cfg: SettingsDep,
+    _human: HumanDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> Ticket:
     """Open a ticket.
 
@@ -43,6 +47,15 @@ async def create_ticket(
     without bounded cost, attempts, diff size, and wall-clock time (DS-07).
     """
     appetite = cfg.appetite_defaults
+    external_id = body.external_id
+    if idempotency_key:
+        marker = f"idem:{idempotency_key}"
+        existing = await session.scalar(
+            select(Ticket).where(Ticket.repo_id == body.repo_id, Ticket.external_id == marker)
+        )
+        if existing is not None:
+            return existing
+        external_id = external_id or marker
     service = TicketService(session)
     return await service.create(
         repo_id=body.repo_id,
@@ -55,7 +68,7 @@ async def create_ticket(
         max_attempts=body.max_attempts or appetite.max_attempts,
         max_diff_lines=body.max_diff_lines or appetite.max_diff_lines,
         max_wall_minutes=body.max_wall_minutes or appetite.max_wall_minutes,
-        external_id=body.external_id,
+        external_id=external_id,
     )
 
 

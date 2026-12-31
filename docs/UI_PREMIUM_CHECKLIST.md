@@ -12,12 +12,12 @@
 
 | Phase | Task Range | Done | Total | % Complete | Status |
 | --- | --- | :---: | :---: | :---: | --- |
-| **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `4` | `12` | `33%` | In progress |
+| **Phase 0** — Foundation, identity, and truth pass | `U-0.1` → `U-0.12` | `12` | `12` | `100%` | Complete |
 | **Phase 1** — Core workflows | `U-1.1` → `U-1.14` | `0` | `14` | `0%` | Proposed |
 | **Phase 2** — Trust, data, and operations | `U-2.1` → `U-2.14` | `0` | `14` | `0%` | Proposed |
 | **Phase 3** — Premium experience | `U-3.1` → `U-3.12` | `0` | `12` | `0%` | Proposed |
 | **Phase 4** — Enterprise and scale | `U-4.1` → `U-4.12` | `0` | `12` | `0%` | Proposed |
-| **TOTAL** | **`U-0.1` → `U-4.12`** | **`4`** | **`64`** | **`6%`** | **In progress** |
+| **TOTAL** | **`U-0.1` → `U-4.12`** | **`12`** | **`64`** | **`19%`** | **In progress** |
 
 ### Baseline already in place
 
@@ -32,19 +32,19 @@
 
 ## 1. Phase 0 — Foundation, Identity & Truth Pass
 
-- [ ] **`U-0.1` Baseline contract and screenshot lock** — Dom hooks, copy assertions, screenshots, selector inventory.
-- [ ] **`U-0.2` Identity API and auth gate** — `GET /api/v1/me`, operator-token and OIDC entry, sign-out, auth-expired state.
-- [ ] **`U-0.3` Typed API client and server-state layer** — generated types, query cache, normalized errors, test seam.
-- [ ] **`U-0.4` Global error, health, and socket state** — error boundary, `/healthz`, reconnecting state, offline/stale handling.
-- [ ] **`U-0.5` Repository API enrichment** — counts, budget, trust summary, safe `PATCH`, path validation.
+- [x] **`U-0.1` Baseline contract and screenshot lock** — Dom hooks, copy assertions, screenshots, selector inventory.
+- [x] **`U-0.2` Identity API and auth gate** — `GET /api/v1/me`, operator-token and OIDC entry, sign-out, auth-expired state.
+- [x] **`U-0.3` Typed API client and server-state layer** — generated types, query cache, normalized errors, test seam.
+- [x] **`U-0.4` Global error, health, and socket state** — error boundary, `/healthz`, reconnecting state, offline/stale handling.
+- [x] **`U-0.5` Repository API enrichment** — counts, budget, trust summary, safe `PATCH`, path validation.
 - [x] **`U-0.6` Workspace switcher** — real repo popover, persisted scope, empty-workspace state.
 - [x] **`U-0.7` Operator menu and shell truth pass** — live identity, explicit API/socket/last-sync status, no hardcoded operator.
 - [x] **`U-0.8` Halt and resume** — audited endpoints, hold-to-confirm UI, persistent paused banner, resume path.
-- [ ] **`U-0.9` New ticket flow** — validated modal, appetite defaults, Create and Create & start, post-create link.
-- [ ] **`U-0.10` First-run onboarding** — four-step checklist, zero-repo redirect, documentation links.
-- [ ] **`U-0.11` Preference store and Settings foundation** — sidebar, density, motion, last repo; no dead switches.
+- [x] **`U-0.9` New ticket flow** — validated modal, appetite defaults, Create and Create & start, post-create link.
+- [x] **`U-0.10` First-run onboarding** — four-step checklist, zero-repo redirect, documentation links.
+- [x] **`U-0.11` Preference store and Settings foundation** — sidebar, density, motion, last repo; no dead switches.
 - [x] **`U-0.12` P0 regression and contract tests** — sign-in, repo switch, new ticket, halt/resume, errors.
-- [ ] **🏁 Phase 0 Exit Gate:** an operator can sign in, choose a repo, see true health, and use primary shell controls with no dead buttons; all existing tests remain green.
+- [x] **🏁 Phase 0 Exit Gate:** an operator can sign in, choose a repo, see true health, and use primary shell controls with no dead buttons; all existing tests remain green.
 
 ---
 

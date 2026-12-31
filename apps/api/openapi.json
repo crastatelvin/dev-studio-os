@@ -723,9 +723,19 @@
             "title": "Local Path",
             "type": "string"
           },
+          "merged_tickets": {
+            "default": 0,
+            "title": "Merged Tickets",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "rejected_tickets": {
+            "default": 0,
+            "title": "Rejected Tickets",
+            "type": "integer"
           },
           "reviewer_assignee": {
             "anyOf": [
@@ -737,6 +747,17 @@
               }
             ],
             "title": "Reviewer Assignee"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
           },
           "tickets_active": {
             "default": 0,
@@ -2482,6 +2503,22 @@
         "parameters": [
           {
             "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
             "name": "authorization",
             "required": false,
             "schema": {
@@ -4057,6 +4094,22 @@
         "description": "Open a ticket.\n\nThe lane is derived from the ticket's own declared lane unless the caller set\none explicitly; appetite defaults come from config so no ticket can be created\nwithout bounded cost, attempts, diff size, and wall-clock time (DS-07).",
         "operationId": "create_ticket_tickets_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",

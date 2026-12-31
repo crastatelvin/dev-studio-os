@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -83,6 +84,9 @@ async def test_repository_list_includes_usage_and_patch_audits(
     assert row["tickets_total"] == 1
     assert row["tickets_active"] == 1
     assert row["budget_ceiling_usd"] is None
+    assert row["merged_tickets"] == 0
+    assert row["rejected_tickets"] == 0
+    assert row["success_rate"] is None
 
     updated = await client.patch(
         f"/api/v1/repositories/{repo.id}",
@@ -99,9 +103,7 @@ async def test_repository_list_includes_usage_and_patch_audits(
     assert "repository.updated" in [event.event for event in events]
 
 
-async def test_repository_patch_requires_human_auth(
-    client: AsyncClient, repo: Repository
-) -> None:
+async def test_repository_patch_requires_human_auth(client: AsyncClient, repo: Repository) -> None:
     response = await client.patch(
         f"/api/v1/repositories/{repo.id}",
         json={"budget_ceiling_usd": 5.0},
@@ -109,9 +111,7 @@ async def test_repository_patch_requires_human_auth(
     assert response.status_code == 403
 
 
-async def test_studio_halt_and_resume_are_audited(
-    client: AsyncClient, database: Database
-) -> None:
+async def test_studio_halt_and_resume_are_audited(client: AsyncClient, database: Database) -> None:
     initial = await client.get("/api/v1/studio/state")
     assert initial.status_code == 200
     assert initial.json()["halted"] is False
@@ -140,3 +140,51 @@ async def test_studio_halt_and_resume_are_audited(
     async with database.session() as session:
         rows = (await session.scalars(select(AuditLog).order_by(AuditLog.seq.asc()))).all()
     assert [row.event for row in rows] == ["studio.halted", "studio.resumed"]
+
+
+async def test_repository_create_rejects_unsafe_paths(client: AsyncClient) -> None:
+    for path in ("../outside", "/tmp/studio\x00oops", ""):
+        response = await client.post(
+            "/api/v1/repositories",
+            json={"name": "bad", "local_path": path},
+            headers=HUMAN_AUTH,
+        )
+        assert response.status_code == 422, path
+
+
+async def test_repository_create_honors_allowed_roots(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = str(tmp_path)
+    monkeypatch.setenv("STUDIO_ALLOWED_REPO_ROOTS", root)
+    allowed = await client.post(
+        "/api/v1/repositories",
+        json={"name": "inside", "local_path": root + "/work"},
+        headers=HUMAN_AUTH,
+    )
+    assert allowed.status_code == 201
+    denied = await client.post(
+        "/api/v1/repositories",
+        json={"name": "outside", "local_path": "/tmp/other"},
+        headers=HUMAN_AUTH,
+    )
+    assert denied.status_code == 422
+
+
+async def test_ticket_create_is_idempotent_with_a_key(
+    client: AsyncClient, repo: Repository
+) -> None:
+    headers = {**HUMAN_AUTH, "Idempotency-Key": "one-key"}
+    first = await client.post(
+        "/api/v1/tickets",
+        json={"repo_id": repo.id, "title": "Only once"},
+        headers=headers,
+    )
+    second = await client.post(
+        "/api/v1/tickets",
+        json={"repo_id": repo.id, "title": "Only once"},
+        headers=headers,
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]

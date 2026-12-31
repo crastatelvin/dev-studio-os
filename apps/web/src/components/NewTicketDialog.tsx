@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { PaperPlaneTilt } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { Dialog } from "./Dialog";
 import { createTicket, transitionTicket } from "../lib/tickets";
 import type { Repository } from "../lib/repos";
@@ -8,18 +9,28 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Try again.";
 }
 
+function makeIdempotencyKey(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return "idem-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+}
+
 export function NewTicketDialog({
   open,
   onClose,
   repos,
   defaultRepoId,
   onCreated,
+  onOpenTicket,
 }: {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly repos: ReadonlyArray<Repository>;
   readonly defaultRepoId: string | null;
-  readonly onCreated: () => void;
+  readonly onCreated: (ticketId: string) => void;
+  readonly onOpenTicket: (ticketId: string) => void;
 }) {
   const [repoId, setRepoId] = useState("");
   const [title, setTitle] = useState("");
@@ -31,8 +42,8 @@ export function NewTicketDialog({
   const [maxAttempts, setMaxAttempts] = useState("3");
   const [maxDiff, setMaxDiff] = useState("500");
   const [maxWall, setMaxWall] = useState("60");
-  const [startAfter, setStartAfter] = useState(true);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(makeIdempotencyKey);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -48,44 +59,74 @@ export function NewTicketDialog({
     setMaxAttempts("3");
     setMaxDiff("500");
     setMaxWall("60");
-    setStartAfter(true);
     setCreatedId(null);
+    setIdempotencyKey(makeIdempotencyKey());
     setError(null);
   }, [open, defaultRepoId, repos]);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(start: boolean, event?: FormEvent) {
+    event?.preventDefault();
     if (busy) return;
-    if (!createdId && !title.trim()) {
-      setError("Give the ticket a title so the team knows what to build.");
-      return;
-    }
-    if (!createdId && !repoId) {
-      setError("Choose a repository first.");
-      return;
+    const priorityValue = Number(priority);
+    const costValue = Number(maxCost);
+    const attemptsValue = Number(maxAttempts);
+    const diffValue = Number(maxDiff);
+    const wallValue = Number(maxWall);
+    if (!createdId) {
+      if (!title.trim()) {
+        setError("Give the ticket a title so the team knows what to build.");
+        return;
+      }
+      if (!repoId) {
+        setError("Choose a repository first.");
+        return;
+      }
+      if (!Number.isFinite(priorityValue) || priorityValue < 1 || priorityValue > 1000) {
+        setError("Priority must be between 1 and 1000.");
+        return;
+      }
+      if (!Number.isFinite(costValue) || costValue <= 0 || costValue > 1_000_000) {
+        setError("Budget must be a positive amount.");
+        return;
+      }
+      if (!Number.isInteger(attemptsValue) || attemptsValue < 1 || attemptsValue > 20) {
+        setError("Attempt budget must be between 1 and 20.");
+        return;
+      }
+      if (!Number.isInteger(diffValue) || diffValue < 1 || diffValue > 5000) {
+        setError("Diff budget must be between 1 and 5000 lines.");
+        return;
+      }
+      if (!Number.isInteger(wallValue) || wallValue < 1 || wallValue > 480) {
+        setError("Wall clock must be between 1 and 480 minutes.");
+        return;
+      }
     }
     setBusy(true);
     setError(null);
     try {
       let ticketId = createdId;
       if (ticketId === null) {
-        const ticket = await createTicket({
-          repo_id: repoId,
-          title: title.trim(),
-          body: body.trim() || undefined,
-          lane,
-          risk_tier: risk,
-          priority: Number(priority) || 100,
-          max_cost_usd: Math.max(0.01, Number(maxCost) || 2.5),
-          max_attempts: Math.max(1, Number(maxAttempts) || 3),
-          max_diff_lines: Math.max(1, Number(maxDiff) || 500),
-          max_wall_minutes: Math.max(1, Number(maxWall) || 60),
-        });
+        const ticket = await createTicket(
+          {
+            repo_id: repoId,
+            title: title.trim(),
+            body: body.trim() || undefined,
+            lane,
+            risk_tier: risk,
+            priority: priorityValue,
+            max_cost_usd: costValue,
+            max_attempts: attemptsValue,
+            max_diff_lines: diffValue,
+            max_wall_minutes: wallValue,
+          },
+          idempotencyKey,
+        );
         ticketId = ticket.id;
         setCreatedId(ticketId);
-        onCreated();
+        onCreated(ticketId);
       }
-      if (startAfter) {
+      if (start) {
         try {
           await transitionTicket(ticketId, "SPEC_DRAFTING", "human", "Start from studio floor");
         } catch (startError) {
@@ -93,7 +134,9 @@ export function NewTicketDialog({
           return;
         }
       }
-      onCreated();
+      toast.success(start ? "Ticket " + ticketId + " created and sent to the spec desk." : "Ticket " + ticketId + " created.", {
+        action: { label: "Open", onClick: () => onOpenTicket(ticketId) },
+      });
       onClose();
     } catch (submitError) {
       setError(message(submitError));
@@ -110,7 +153,7 @@ export function NewTicketDialog({
           <p className="form-hint">The ticket needs a repository, lane, and budget before the crew can start.</p>
         </div>
       ) : (
-        <form className="form-stack" onSubmit={submit}>
+        <form className="form-stack" onSubmit={(event) => void submit(true, event)}>
           <div className="form-row">
             <label className="form-field">
               <span>Repository</span>
@@ -179,17 +222,27 @@ export function NewTicketDialog({
               <input type="number" min={1} max={480} value={maxWall} onChange={(event) => setMaxWall(event.target.value)} disabled={busy || createdId !== null} />
             </label>
           </div>
-          <label className="check-row">
-            <input type="checkbox" checked={startAfter} onChange={(event) => setStartAfter(event.target.checked)} disabled={busy} />
-            <span>Send to the spec desk after creating it</span>
-          </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="dialog-actions">
-            <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              <PaperPlaneTilt size={15} />
-              {busy ? "Creating…" : createdId ? "Retry start" : "Create ticket"}
+            <button type="button" className="btn" onClick={onClose} disabled={busy}>
+              {createdId ? "Close" : "Cancel"}
             </button>
+            {createdId ? (
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit(true)}>
+                <PaperPlaneTilt size={15} />
+                {busy ? "Starting…" : "Retry start"}
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn" disabled={busy} onClick={() => void submit(false)}>
+                  Create ticket
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <PaperPlaneTilt size={15} />
+                  {busy ? "Creating…" : "Create & start"}
+                </button>
+              </>
+            )}
           </div>
         </form>
       )}
